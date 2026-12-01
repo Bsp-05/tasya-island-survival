@@ -180,17 +180,18 @@ export function bootGame() {
   // getTerrainHeight = world.getGroundHeight, waterLevel 0 (sama kayak
   // world.js WATER_LEVEL), islandRadius ikut snippet (pulau r=52).
   // OPTIMASI HP: kurangi jumlah objek (draw call + segitiga) HANYA di HP —
-  // palem 28->18, batu 36->24, kerikil 160->80, rumput 16000->7000 rumpun.
-  // Desktop tetap RAME seperti semula.
+  // palem 28->14, batu 36->18, kerikil 160->60, rumput 16000->4000 rumpun.
+  // Desktop tetap RAME seperti semula. (Dipotong lagi 2026-12-02 karena
+  // jalan masih patah-patah di HP user — FPS saat main masih rendah.)
   const envPalm = createCoconutPalmSystem(THREE, render.scene, {
-    count: IS_TOUCH ? 18 : 28,
+    count: IS_TOUCH ? 14 : 28,
     getTerrainHeight: world.getGroundHeight,
     waterLevel: 0,
     islandRadius: 42,
   });
   const envRock = createCoastalRockSystem(THREE, render.scene, {
-    boulderCount: IS_TOUCH ? 24 : 36,
-    pebbleCount: IS_TOUCH ? 80 : 160,
+    boulderCount: IS_TOUCH ? 18 : 36,
+    pebbleCount: IS_TOUCH ? 60 : 160,
     getTerrainHeight: world.getGroundHeight,
     waterLevel: 0,
     islandRadius: 44,
@@ -200,8 +201,8 @@ export function bootGame() {
     // jarang-jarang — 4200 -> 16000 rumpun (InstancedMesh = tetap 1 draw
     // call; mask densitas di sistem user meloloskan ~50-60%, jadi yang
     // tumbuh ~8-10 ribu rumpun menutupi tanah pulau).
-    // OPTIMASI HP: 16000 -> 7000 rumpun (hemat ~108 ribu segitiga).
-    clumpCount: IS_TOUCH ? 7000 : 16000,
+    // OPTIMASI HP: 16000 -> 4000 rumpun (hemat ~180 ribu segitiga).
+    clumpCount: IS_TOUCH ? 4000 : 16000,
     getTerrainHeight: world.getGroundHeight,
     waterLevel: 0,
     islandRadius: 38,
@@ -567,16 +568,19 @@ export function bootGame() {
       const d = Math.hypot(c.x - player.pos.x, c.z - player.pos.z);
       if (d < bestD) { bestD = d; best = c; }
     }
-    // Jambu di pohon jambu (jatuh dulu baru kehitung) — jarak 2D juga,
-    // radius kumpul sama.
-    const g = kuntiRed.nearestGuava(player.pos, bestD);
+    // Jambu di pohon jambu (jatuh dulu baru kehitung) — jarak 2D juga.
+    // Buah di pohon (jambu/mangga/kelapa): radius kumpul lebih longgar
+    // (3.6) daripada collectible tanah (2.6) — buah menggantung di tajuk,
+    // dari sisi jauh batang jaraknya bisa > 2.6 (user 2026-12-02 "ambil
+    // buah g bisa"). Tetap kalah sama target yang lebih dekat (bestD).
+    const g = kuntiRed.nearestGuava(player.pos, best ? bestD : 3.6);
     if (g) { best = g; bestD = Math.hypot(g.x - player.pos.x, g.z - player.pos.z); }
     // Mangga di pohon mangga (jatuh dulu baru kehitung, pola jambu).
-    const m = mangoGrove.nearestMango(player.pos, bestD);
+    const m = mangoGrove.nearestMango(player.pos, best ? bestD : 3.6);
     if (m) { best = m; bestD = Math.hypot(m.x - player.pos.x, m.z - player.pos.z); }
     // Pohon kelapa realistis: tahan E dekat pohon berdiri = petik 1 kelapa
     // (jatuh dulu ke pasir, baru diambil tahan E).
-    const s = grove.nearestShakableTree(player.pos, bestD);
+    const s = grove.nearestShakableTree(player.pos, best ? bestD : 3.6);
     if (s) { best = s; bestD = Math.hypot(s.x - player.pos.x, s.z - player.pos.z); }
     return best;
   }
@@ -943,7 +947,12 @@ export function bootGame() {
       const legs = tasya.legs || [tasya.group.children[1], tasya.group.children[2]];
       const legL = legs[0];
       const legR = legs[1];
-      const bend = -1.35 * state.sitPose;
+      // TANDA BEND (dikunci, user 2026-12-02 01:12 "duduknya kebalik"):
+      // karakter menghadap -Z, kaki menggantung -Y dari pivot hips tanpa
+      // rotasi dasar — rotation.x POSITIF mengayun paha ke DEPAN (-Z, ke
+      // arah api). Dulu -1.35: paha mengayun ke BELAKANG (+Z), jadi duduk
+      // kebalik. +1.35: paha horizontal ke depan, lutut ke arah api.
+      const bend = 1.35 * state.sitPose;
       if (legL && legL.isGroup) legL.rotation.x = bend;
       if (legR && legR.isGroup) legR.rotation.x = bend;
     }

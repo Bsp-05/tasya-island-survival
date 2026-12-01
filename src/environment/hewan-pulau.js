@@ -248,7 +248,8 @@ export function createIslandAnimals(THREE, scene, options = {}) {
       dir: rand() * Math.PI * 2,
       speed: 0.22 + rand() * 0.12,
       hiding: 0,
-      phase: rand() * 8
+      phase: rand() * 8,
+      turnCd: 0, // jeda belok pas kejebak (anti muter di tempat, user 2026-12-02)
     });
   }
 
@@ -408,14 +409,20 @@ export function createIslandAnimals(THREE, scene, options = {}) {
         t.rig.headPivot.position.y = 0.14 - t.hiding * 0.03;
 
         if (t.hiding < 0.35) {
+          t.turnCd -= clampedDt;
           t.dir += Math.sin(elapsed * 0.4 + t.phase) * 0.25 * clampedDt;
           const nx = pos.x + Math.sin(t.dir) * t.speed * clampedDt;
           const nz = pos.z + Math.cos(t.dir) * t.speed * clampedDt;
           const ny = getTerrainHeight(nx, nz);
           if (ny > waterLevel + 0.35 && Math.hypot(nx, nz) < islandRadius - 2) {
             pos.set(nx, ny, nz);
-          } else {
-            t.dir += Math.PI * 0.8;
+          } else if (t.turnCd <= 0) {
+            // Kejebak di batas pulau/air: belok SEKALI ke arah tengah pulau
+            // (+ acak kecil), lalu jalan. Dulu belok 144° TIAP FRAME kalau
+            // arah baru tetap tidak valid -> muter terus di tempat (user
+            // 2026-12-02). Cooldown 0,7 dtk mencegah belok beruntun.
+            t.dir = Math.atan2(-pos.x, -pos.z) + (rand() - 0.5) * 0.6;
+            t.turnCd = 0.7;
           }
           t.rig.root.rotation.y = t.dir;
 

@@ -171,6 +171,13 @@ export function createInput(options = {}) {
   // buttons: { actionName: element | element[] } — satu aksi boleh punya dua
   // tombol (mis. btn-gather di action bar + btn-touch-gather di klaster sentuh).
   const buttonHandlers = [];
+  // TAP-LATCH tombol Kumpul (user 2026-12-02 "ambil buah g bisa"): di HP
+  // user cuma ngetap tombol Kumpul — padahal kumpul butuh TAHAN 0,55 dtk,
+  // jadi tap biasa tidak pernah menyelesaikan apa-apa. Timer ini menahan
+  // 'e' 2 dtk setelah lepas (cukup buat 1x kumpul penuh meski HP lag —
+  // dt di-clamp 0,05 bikin kumpul lebih lama di HP lambat). Tap ulang =
+  // latch ulang; tahan beneran tetap jalan selama ditekan.
+  let interactReleaseTimer = null;
   for (const [name, elOrEls] of Object.entries(buttons)) {
     const els = Array.isArray(elOrEls) ? elOrEls : [elOrEls];
     for (const el of els) {
@@ -184,8 +191,12 @@ export function createInput(options = {}) {
       // Jadi tombol ini menahan 'e' selama ditekan; lepas = berhenti kumpul.
       if (name === 'interact') {
         keys['e'] = true;
+        if (interactReleaseTimer) { clearTimeout(interactReleaseTimer); interactReleaseTimer = null; }
         const up = () => {
-          keys['e'] = false;
+          interactReleaseTimer = setTimeout(() => {
+            keys['e'] = false;
+            interactReleaseTimer = null;
+          }, 2000);
           window.removeEventListener('pointerup', up);
           window.removeEventListener('pointercancel', up);
         };
