@@ -321,6 +321,8 @@ export function bootGame() {
     sitting: false,
     sitSpot: null,
     sitPose: 0, // 0 berdiri .. 1 duduk (lerp)
+    sitSeatY: 0, // permukaan kursi/log saat duduk (dipakai lerp turun-naik)
+    hipDrop: 0, // tinggi pivot pinggul di atas origin grup (diukur runtime)
     gatherTarget: null,
     gatherProgress: 0,
     rainLevel: 0,
@@ -650,18 +652,38 @@ export function bootGame() {
       floatText(t('float.energy', { n: 25 }), tasya.group.position.clone().add(new THREE.Vector3(0, 2, 0)), 'good');
     }
   }
+  // Tinggi pivot pinggul di atas origin grup (kaki) — diukur RUNTIME saat
+  // pertama duduk (bukan tebakan): probe 2026-12-02 mengukur 0,903.
+  // Dipakai buat nurunin badan pas duduk supaya pantat nempel di log.
+  function measureHipDrop() {
+    const legs = tasya.legs || [tasya.group.children[1], tasya.group.children[2]];
+    const leg = legs && legs[0];
+    if (leg && leg.isGroup) {
+      tasya.group.updateMatrixWorld(true);
+      const v = new THREE.Vector3();
+      leg.getWorldPosition(v);
+      const d = v.y - tasya.group.position.y;
+      if (d > 0.3 && d < 1.2) return Math.round(d * 1000) / 1000;
+    }
+    return 0.9; // fallback = hasil ukur probe
+  }
   function doSit() {
     if (state.mode !== 'playing') return;
     if (state.sitting) {
       state.sitting = false;
       state.sitSpot = null;
+      // Berdiri: kembalikan Y pemain ke tanah — sebelumnya Y ketahan di
+      // tinggi kursi (0,45 di atas tanah) sampai pemain jalan (bug).
+      player.pos.y = world.getGroundHeight(player.pos.x, player.pos.z);
       toast(t('toast.standUp'));
       return;
     }
     const spot = nearestSitSpot();
     if (!spot) { toast(t('toast.sitLog')); return; }
+    if (!state.hipDrop) state.hipDrop = measureHipDrop();
     state.sitting = true;
     state.sitSpot = spot;
+    state.sitSeatY = spot.y;
     player.pos.set(spot.x, spot.y, spot.z);
     player.yaw = spot.yaw;
     tasya.group.position.copy(player.pos);
@@ -770,7 +792,7 @@ export function bootGame() {
     state.health = 100; state.warmth = 92; state.energy = 84;
     state.wood = 0; state.coconut = 0; state.jambu = 0; state.mangga = 0; state.fences = 0;
     state.gathered = 0; state.wolvesScared = 0; state.ghostsScared = 0; state.wolvesBitten = 0;
-    state.sitting = false; state.sitSpot = null; state.sitPose = 0;
+    state.sitting = false; state.sitSpot = null; state.sitPose = 0; state.sitSeatY = 0;
     state.gatherTarget = null; state.gatherProgress = 0;
     state.rainLevel = 0; state.rainTarget = 0; state.rainActive = false;
     state.nightSpawned = false; state.loseCause = '';
@@ -812,7 +834,7 @@ export function bootGame() {
     state.health = 100; state.warmth = 92; state.energy = 84;
     state.wood = 0; state.coconut = 0; state.jambu = 0; state.mangga = 0; state.fences = 0;
     state.gathered = 0; state.wolvesScared = 0; state.ghostsScared = 0; state.wolvesBitten = 0;
-    state.sitting = false; state.sitSpot = null; state.sitPose = 0;
+    state.sitting = false; state.sitSpot = null; state.sitPose = 0; state.sitSeatY = 0;
     state.gatherTarget = null; state.gatherProgress = 0;
     state.rainLevel = 0; state.rainTarget = 0; state.rainActive = false;
     state.nightSpawned = false;
@@ -955,6 +977,21 @@ export function bootGame() {
       const bend = 1.35 * state.sitPose;
       if (legL && legL.isGroup) legL.rotation.x = bend;
       if (legR && legR.isGroup) legR.rotation.x = bend;
+    }
+    // --- Duduk NEMPEL di kayu (user 2026-12-02 02:24 "duduknya seperti
+    // terbang"): spot.y = permukaan log/dipan, tapi origin grup = level
+    // kaki saat berdiri; pivot pinggul ~0,90 di atas origin (diukur
+    // runtime di doSit) — tanpa drop ini pantat melayang ~0,89 di atas
+    // log (ukur probe 2026-12-02). Turunkan origin sebesar hipDrop *
+    // sitPose (lerp halus ikut animasi duduk): pinggul mendarat tepat di
+    // permukaan kursi; saat berdiri (sitPose -> 0) origin kembali ke
+    // tanah tanpa lompatan. sitSeatY sengaja TIDAK dihapus pas berdiri —
+    // lerp balik butuh nilai kursi lama sampai sitPose habis.
+    if (state.sitPose > 0.001) {
+      const drop = state.hipDrop || 0.9;
+      const groundY = world.getGroundHeight(player.pos.x, player.pos.z);
+      const seatY = state.sitSeatY || groundY;
+      tasya.group.position.y = groundY + (seatY - drop - groundY) * state.sitPose;
     }
 
     // --- Kamera: drag + wheel + follow ---

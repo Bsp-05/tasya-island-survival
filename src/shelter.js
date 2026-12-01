@@ -575,10 +575,14 @@ export function createTasyaShelters(THREE, opts = {}) {
     }
     // Spot duduk di dipan: hadap pintu/api (rumus yaw sama kayak sitSpots
     // world.js: yaw = atan2(-dx,-dz), d = api - spot).
+    // y = permukaan alas daun palem di atas dipan: shelter tenggelam 0,12
+    // + alas di 0,305-0,34 lokal x SCALE_Y 0,85 -> gy + ~0,15. Dipakai
+    // 0,16 (dulu 0,22: pantat melayang ~0,07 di atas dipan — cacat yang
+    // sama kayak log, diperbaiki bareng fix duduk-nempel 2026-12-02).
     const bed = toWorld(BED_LOCAL.x, BED_LOCAL.z);
     const bdx = 0 - bed.x, bdz = 0 - bed.z;
     sitSpots.push({
-      x: +bed.x.toFixed(2), y: +(gy + 0.22).toFixed(2), z: +bed.z.toFixed(2),
+      x: +bed.x.toFixed(2), y: +(gy + 0.16).toFixed(2), z: +bed.z.toFixed(2),
       yaw: +Math.atan2(-bdx, -bdz).toFixed(3), logIndex: -1,
     });
     shelters.push({
