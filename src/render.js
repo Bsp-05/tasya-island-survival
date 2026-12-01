@@ -50,11 +50,23 @@ export function createRender(THREE, options = {}) {
   const container = options.container || document.getElementById('app');
   const floatLayer = options.floatLayer || null;
 
+  // ---------- Mode HP: deteksi layar sentuh (sama kayak main.js) ----------
+  // HP Android/iOS GPU-nya jauh lebih lemah dari desktop: 1,38 JUTA
+  // segitiga + 822 draw call + shadow map 2048 PCFSoft + MSAA di DPR 1.5
+  // bikin frame pertama tidak selesai-selesai di HP (canvas transparan,
+  // latar hijau gelap, "ngelag"). Di HP: matikan AA, pixelRatio 1.0,
+  // matikan shadowMap (hemat ~setengah draw call + render shadow pass).
+  // Desktop TIDAK berubah (game dinilai di desktop Chrome).
+  const isMobile = (typeof window !== 'undefined')
+    && (window.matchMedia('(pointer: coarse)').matches
+      || 'ontouchstart' in window
+      || navigator.maxTouchPoints > 0);
+
   // ---------- Renderer ----------
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-  renderer.shadowMap.enabled = true;
+  renderer.setPixelRatio(isMobile ? 1 : Math.min(window.devicePixelRatio, 1.5));
+  renderer.shadowMap.enabled = !isMobile;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
@@ -103,7 +115,7 @@ export function createRender(THREE, options = {}) {
   // ---------- Cahaya: matahari/bulan (1 directional) + hemisphere --------
   const sun = new THREE.DirectionalLight(0xfff2d0, 1.6);
   sun.position.set(18, 26, 10);
-  sun.castShadow = true;
+  sun.castShadow = !isMobile; // HP: shadow mati total (hemat shadow pass)
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.left = -30; sun.shadow.camera.right = 30;
   sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
@@ -312,6 +324,7 @@ export function createRender(THREE, options = {}) {
 
   return {
     renderer, scene, camera, sun, hemi, orbit,
+    mobile: isMobile,
     setDaylight, setRain, setView, followTarget, applyCamera,
     worldToScreen, spawnFloatText, addShake, resize,
     update, render, getStats, dispose,

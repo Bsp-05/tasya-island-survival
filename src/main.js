@@ -160,6 +160,12 @@ export function bootGame() {
   const shotName = params.get('shot');
   const shotMode = !!shotName;
 
+  // ---------- Deteksi layar sentuh (dipakai juga buat optimasi HP) --------
+  // Sama kayak deteksi di bawah (dipindah ke atas supaya jumlah objek
+  // lingkungan bisa dikurangi di HP SEBELUM dibuat). Desktop: false.
+  const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches
+    || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
   // ---------- Dunia + render ----------
   const world = createWorld(THREE, { seed: 1337 });
   const render = createRender(THREE, {
@@ -173,15 +179,18 @@ export function bootGame() {
   // world.collide(). Karakter TIDAK disentuh sama sekali.
   // getTerrainHeight = world.getGroundHeight, waterLevel 0 (sama kayak
   // world.js WATER_LEVEL), islandRadius ikut snippet (pulau r=52).
+  // OPTIMASI HP: kurangi jumlah objek (draw call + segitiga) HANYA di HP —
+  // palem 28->18, batu 36->24, kerikil 160->80, rumput 16000->7000 rumpun.
+  // Desktop tetap RAME seperti semula.
   const envPalm = createCoconutPalmSystem(THREE, render.scene, {
-    count: 28,
+    count: IS_TOUCH ? 18 : 28,
     getTerrainHeight: world.getGroundHeight,
     waterLevel: 0,
     islandRadius: 42,
   });
   const envRock = createCoastalRockSystem(THREE, render.scene, {
-    boulderCount: 36,
-    pebbleCount: 160,
+    boulderCount: IS_TOUCH ? 24 : 36,
+    pebbleCount: IS_TOUCH ? 80 : 160,
     getTerrainHeight: world.getGroundHeight,
     waterLevel: 0,
     islandRadius: 44,
@@ -191,7 +200,8 @@ export function bootGame() {
     // jarang-jarang — 4200 -> 16000 rumpun (InstancedMesh = tetap 1 draw
     // call; mask densitas di sistem user meloloskan ~50-60%, jadi yang
     // tumbuh ~8-10 ribu rumpun menutupi tanah pulau).
-    clumpCount: 16000,
+    // OPTIMASI HP: 16000 -> 7000 rumpun (hemat ~108 ribu segitiga).
+    clumpCount: IS_TOUCH ? 7000 : 16000,
     getTerrainHeight: world.getGroundHeight,
     waterLevel: 0,
     islandRadius: 38,
@@ -1432,8 +1442,8 @@ export function bootGame() {
   // Deteksi layar sentuh: kontrol sentuh (joystick tetap kiri bawah + klaster
   // aksi kanan bawah) cuma tampil kalau body.is-touch; desktop tetap
   // keyboard+mouse. Toggle bahasa: tombol KECIL #btn-lang pojok kanan atas.
-  const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches
-    || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  // (IS_TOUCH sudah didefinisikan di awal bootGame — dipakai juga buat
+  // optimasi jumlah objek di HP.)
   if (IS_TOUCH) document.body.classList.add('is-touch');
   function applyGameLanguage(l) {
     setLanguage(l);
