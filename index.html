@@ -1,0 +1,1971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<link rel="icon" href="data:," />
+<title>Tasya: Island Survival</title>
+<!-- UI overlay: karya user (dev-harness/ui-user.html, VERBATIM sebagai sumber),
+     dirapikan + disambungkan ke game oleh build-index-from-user-ui.mjs.
+     Semua library vendor lokal (game/vendor/) — NOL URL eksternal.
+     SANITY CHECK: +Y UP, -Z FORWARD, +X RIGHT; spawn menghadap -Z ke api;
+     kaki di getGroundHeight; kamera orbit-follow; world.collide() anti-stuck. -->
+<script src="vendor/three.min.js"></script>
+<style>
+    /* ==========================================================================
+       1. DESIGN TOKENS & TROPICAL SURVIVAL PALETTE
+       ========================================================================== */
+    :root {
+      --bg-wood-dark: rgba(34, 18, 8, 0.90);
+      --bg-wood-deep: rgba(24, 12, 5, 0.94);
+      --bg-wood-mid: rgba(54, 29, 13, 0.88);
+      --plank-light: #8d5227;
+      --plank-mid: #6e3c19;
+      --plank-dark: #49250d;
+      --plank-weathered: #563218;
+
+      --amber-bright: #ffd35a;
+      --amber-gold: #f59e0b;
+      --amber-orange: #ea7608;
+      --amber-deep: #b85305;
+      --amber-glow: rgba(255, 196, 54, 0.45);
+
+      --warmth-top: #ff6b6b;
+      --warmth-mid: #e62e2e;
+      --warmth-bot: #991313;
+
+      --energy-top: #fff066;
+      --energy-mid: #f5b800;
+      --energy-bot: #b87400;
+
+      --green-leaf-light: #7ed934;
+      --green-leaf-mid: #43a01c;
+      --green-leaf-dark: #21610b;
+      --hibiscus-pink: #ff6b9d;
+      --hibiscus-center: #ffd23f;
+
+      --text-white: #ffffff;
+      --text-cream: #fff5db;
+      --text-gold: #ffd447;
+      --text-green: #7ef244;
+
+      --font-ui: "Trebuchet MS", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      --font-display: "Arial Rounded MT Bold", "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+
+      --radius-pill: 999px;
+      --radius-card: 18px;
+      --radius-btn: 14px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-ui);
+      color: var(--text-white);
+      user-select: none;
+      -webkit-user-select: none;
+      background: #1a2d1d;
+    }
+
+    /* ==========================================================================
+       2. PURE CSS STATE CONTROLLER (HIDDEN RADIOS + TOP INSPECTOR BAR)
+       ========================================================================== */
+    .state-radio {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .preview-switcher {
+      position: fixed;
+      top: env(safe-area-inset-top, 6px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px;
+      background: rgba(16, 10, 6, 0.86);
+      border: 1.5px solid rgba(255, 195, 64, 0.55);
+      border-radius: var(--radius-pill);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+      max-width: 96vw;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .preview-switcher::-webkit-scrollbar {
+      display: none;
+    }
+
+    .preview-switcher label {
+      cursor: pointer;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      font-size: clamp(10px, 2.2vw, 12px);
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      color: #e8d5b5;
+      white-space: nowrap;
+      transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease;
+    }
+
+    .preview-switcher label:hover {
+      background: rgba(255, 195, 64, 0.18);
+      color: #ffffff;
+    }
+
+    #state-hud:checked ~ .preview-switcher label[for="state-hud"],
+    #state-start:checked ~ .preview-switcher label[for="state-start"],
+    #state-pause:checked ~ .preview-switcher label[for="state-pause"],
+    #state-win:checked ~ .preview-switcher label[for="state-win"],
+    #state-lose:checked ~ .preview-switcher label[for="state-lose"] {
+      background: linear-gradient(180deg, var(--amber-bright) 0%, var(--amber-orange) 100%);
+      color: #241003;
+      box-shadow: 0 2px 8px rgba(245, 158, 11, 0.5);
+    }
+
+    /* ==========================================================================
+       3. ATMOSPHERIC TROPICAL ISLAND VIEWPORT BACKDROP (SIMULATED GAME CANVAS)
+       ========================================================================== */
+    .game-viewport {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 72% 24%, rgba(255, 232, 150, 0.45) 0%, rgba(255, 200, 92, 0.12) 26%, transparent 55%),
+        linear-gradient(180deg, #3c8dbc 0%, #6ec1d6 38%, #a6e3c9 54%, #2c6e38 56%, #1f5429 76%, #163b1e 100%);
+    }
+
+    /* Decorative island horizon silhouettes so the transparent HUD reads vividly */
+    .island-backdrop-decor {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .sun-glow {
+      position: absolute;
+      top: 12%;
+      right: 24%;
+      width: clamp(120px, 22vw, 260px);
+      height: clamp(120px, 22vw, 260px);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 249, 210, 0.85) 0%, rgba(255, 210, 105, 0.35) 45%, transparent 72%);
+      filter: blur(2px);
+    }
+
+    .ocean-band {
+      position: absolute;
+      top: 44%;
+      left: 0;
+      right: 0;
+      height: 14%;
+      background: linear-gradient(180deg, #1b8ca8 0%, #2ab5b8 65%, #e8d29c 100%);
+      opacity: 0.85;
+    }
+
+    .island-ground {
+      position: absolute;
+      bottom: 0;
+      left: -10%;
+      right: -10%;
+      height: 46%;
+      border-radius: 50% 50% 0 0 / 18% 18% 0 0;
+      background:
+        radial-gradient(ellipse at 50% 25%, #4a8f38 0%, #2f6925 55%, #1c4717 100%);
+      box-shadow: inset 0 12px 30px rgba(175, 232, 110, 0.25);
+    }
+
+    /* ==========================================================================
+       4. SHARED WOOD & AMBER GAME FRAME STYLES
+       ========================================================================== */
+    .wood-amber-panel {
+      background:
+        repeating-linear-gradient(
+          180deg,
+          rgba(255, 190, 90, 0.04) 0px,
+          rgba(255, 190, 90, 0.04) 2px,
+          rgba(0, 0, 0, 0.14) 2px,
+          rgba(0, 0, 0, 0.14) 6px
+        ),
+        linear-gradient(180deg, rgba(66, 35, 14, 0.90) 0%, rgba(33, 16, 6, 0.93) 100%);
+      border: 2px solid var(--amber-gold);
+      box-shadow:
+        0 6px 18px rgba(0, 0, 0, 0.52),
+        inset 0 1px 0 rgba(255, 236, 168, 0.45),
+        inset 0 -2px 6px rgba(0, 0, 0, 0.65);
+    }
+
+    .text-stroke-dark {
+      text-shadow:
+        0 2px 3px rgba(0, 0, 0, 0.92),
+        0 0 1px rgba(0, 0, 0, 0.95);
+    }
+
+    /* ==========================================================================
+       5. LIVE GAMEPLAY HUD LAYER
+       ========================================================================== */
+    #hud-layer {
+      position: absolute;
+      inset: 0;
+      padding:
+        calc(env(safe-area-inset-top, 8px) + 36px)
+        max(12px, env(safe-area-inset-right, 12px))
+        max(12px, env(safe-area-inset-bottom, 12px))
+        max(12px, env(safe-area-inset-left, 12px));
+      pointer-events: none;
+      transition: opacity 0.25s ease, filter 0.25s ease;
+    }
+
+    /* Blur/dim live HUD slightly when modal screens are active */
+    #state-start:checked ~ .game-viewport #hud-layer {
+      opacity: 0.15;
+      filter: blur(2px);
+    }
+
+    #state-pause:checked ~ .game-viewport #hud-layer,
+    #state-win:checked ~ .game-viewport #hud-layer,
+    #state-lose:checked ~ .game-viewport #hud-layer {
+      opacity: 0.42;
+      filter: blur(1.5px);
+    }
+
+    /* --------------------------------------------------------------------------
+       5A. TOP-LEFT HUD CAPSULE (Day 1/3 | Day 06:00 | Clear)
+       -------------------------------------------------------------------------- */
+    #hud-top-left {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 8px) + 38px);
+      left: max(12px, env(safe-area-inset-left, 12px));
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: clamp(8px, 1.5vw, 16px);
+      padding: clamp(6px, 1vw, 9px) clamp(12px, 1.8vw, 18px);
+      border-radius: var(--radius-pill);
+      z-index: 20;
+    }
+
+    .corner-palm-cluster {
+      position: absolute;
+      top: -12px;
+      left: -14px;
+      width: 44px;
+      height: 44px;
+      pointer-events: none;
+      filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+    }
+
+    .hud-time-segment {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-time-divider {
+      width: 1.5px;
+      height: 28px;
+      background: linear-gradient(180deg, transparent, rgba(255, 200, 75, 0.65), transparent);
+    }
+
+    .hud-time-stack {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.08;
+    }
+
+    .hud-time-label {
+      font-size: clamp(10px, 1.2vw, 12px);
+      font-weight: 700;
+      color: var(--text-cream);
+      opacity: 0.92;
+    }
+
+    .hud-time-value {
+      font-size: clamp(13px, 1.7vw, 17px);
+      font-weight: 900;
+      color: var(--text-gold);
+    }
+
+    .hud-weather-text {
+      font-size: clamp(13px, 1.7vw, 17px);
+      font-weight: 800;
+      color: var(--text-white);
+    }
+
+    /* --------------------------------------------------------------------------
+       5B. TOP-CENTER PICKUP TOASTS (+1 Wood, +1 Coconut, +1 Guava, +1 Mango)
+       -------------------------------------------------------------------------- */
+    #pickup-toasts {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 8px) + 38px);
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      z-index: 22;
+      pointer-events: none;
+    }
+
+    .toast-burst-left,
+    .toast-burst-right {
+      position: absolute;
+      top: 50%;
+      width: 22px;
+      height: 44px;
+      transform: translateY(-50%);
+      pointer-events: none;
+      animation: pulseBurst 2.4s ease-in-out infinite;
+    }
+
+    .toast-burst-left { left: -28px; }
+    .toast-burst-right { right: -28px; }
+
+    .pickup-toast {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: clamp(134px, 18vw, 168px);
+      padding: 4px 14px 4px 10px;
+      border-radius: var(--radius-pill);
+      border-width: 1.5px;
+      font-size: clamp(11px, 1.4vw, 14px);
+      font-weight: 800;
+      color: var(--text-white);
+      animation: toastFloat 3.4s ease-in-out infinite;
+    }
+
+    .pickup-toast:nth-child(2) { animation-delay: 0.25s; }
+    .pickup-toast:nth-child(3) { animation-delay: 0.5s; }
+    .pickup-toast:nth-child(4) { animation-delay: 0.75s; }
+
+    @keyframes toastFloat {
+      0%, 100% { transform: translateY(0) scale(1); opacity: 0.96; }
+      50% { transform: translateY(-2px) scale(1.025); opacity: 1; }
+    }
+
+    @keyframes pulseBurst {
+      0%, 100% { opacity: 0.65; transform: translateY(-50%) scale(0.95); }
+      50% { opacity: 1; transform: translateY(-50%) scale(1.08); }
+    }
+
+    /* --------------------------------------------------------------------------
+       5C. TOP-RIGHT HUD (Warmth & Energy Bars + Vertical Resource Stack)
+       -------------------------------------------------------------------------- */
+    #hud-top-right {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 8px) + 38px);
+      right: max(12px, env(safe-area-inset-right, 12px));
+      display: flex;
+      align-items: flex-start;
+      gap: clamp(8px, 1.4vw, 14px);
+      z-index: 20;
+      pointer-events: auto;
+    }
+
+    .status-bars-column {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .status-bar-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: var(--radius-pill);
+      min-width: clamp(195px, 24vw, 258px);
+    }
+
+    .status-bar-label {
+      font-size: clamp(12px, 1.5vw, 15px);
+      font-weight: 800;
+      color: var(--text-white);
+      min-width: 58px;
+    }
+
+    .status-bar-track {
+      flex: 1;
+      height: clamp(13px, 1.7vw, 17px);
+      background: rgba(14, 7, 2, 0.85);
+      border: 1.5px solid rgba(255, 198, 72, 0.75);
+      border-radius: var(--radius-pill);
+      padding: 1.5px;
+      overflow: hidden;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.85);
+    }
+
+    .status-bar-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      position: relative;
+      transition: width 0.3s ease;
+    }
+
+    .status-bar-fill::after {
+      content: "";
+      position: absolute;
+      top: 1px;
+      left: 6px;
+      right: 6px;
+      height: 40%;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.42);
+    }
+
+    #warmth-fill {
+      width: 92%;
+      background: linear-gradient(180deg, var(--warmth-top) 0%, var(--warmth-mid) 55%, var(--warmth-bot) 100%);
+      box-shadow: 0 0 8px rgba(230, 46, 46, 0.65);
+    }
+
+    #energy-fill {
+      width: 78%;
+      background: linear-gradient(180deg, var(--energy-top) 0%, var(--energy-mid) 55%, var(--energy-bot) 100%);
+      box-shadow: 0 0 8px rgba(245, 184, 0, 0.65);
+    }
+
+    /* Resource Counters Vertical Column */
+    .resource-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .resource-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: clamp(86px, 10.5vw, 112px);
+      padding: 4px 12px 4px 8px;
+      border-radius: var(--radius-pill);
+    }
+
+    .resource-count {
+      font-size: clamp(15px, 1.9vw, 20px);
+      font-weight: 900;
+      color: var(--text-white);
+      line-height: 1;
+    }
+
+    .score-pill {
+      padding: 5px 12px 5px 8px;
+      border-radius: 18px;
+    }
+
+    .score-info {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1.05;
+    }
+
+    .score-label {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--text-cream);
+      text-transform: capitalize;
+    }
+
+    .score-value {
+      font-size: clamp(15px, 1.9vw, 20px);
+      font-weight: 900;
+      color: var(--text-gold);
+    }
+
+    /* --------------------------------------------------------------------------
+       5D. CENTER CONTEXTUAL INTERACTION PROMPT ("Hold [E] to pick mango")
+       -------------------------------------------------------------------------- */
+    #interaction-prompt {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 25;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: clamp(10px, 1.8vw, 16px);
+      padding: clamp(8px, 1.3vw, 12px) clamp(18px, 2.8vw, 28px);
+      border-radius: var(--radius-pill);
+      border: 2.5px solid var(--amber-bright);
+      box-shadow:
+        0 10px 28px rgba(0, 0, 0, 0.65),
+        0 0 22px var(--amber-glow),
+        inset 0 1px 0 rgba(255, 248, 200, 0.55);
+      animation: promptPulse 2.2s ease-in-out infinite;
+    }
+
+    @keyframes promptPulse {
+      0%, 100% {
+        transform: translate(-50%, -50%) scale(1);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 18px rgba(255, 196, 54, 0.38);
+      }
+      50% {
+        transform: translate(-50%, -50%) scale(1.025);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72), 0 0 30px rgba(255, 211, 90, 0.7);
+      }
+    }
+
+    .prompt-rays-left,
+    .prompt-rays-right {
+      position: absolute;
+      top: 50%;
+      width: 30px;
+      height: 54px;
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+
+    .prompt-rays-left { left: -36px; }
+    .prompt-rays-right { right: -36px; }
+
+    .prompt-text {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: clamp(16px, 2.4vw, 24px);
+      font-weight: 900;
+      color: var(--text-white);
+      white-space: nowrap;
+    }
+
+    .keycap-e {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: clamp(28px, 3.4vw, 36px);
+      height: clamp(28px, 3.4vw, 36px);
+      padding: 0 8px;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #ffe270 0%, #f59e0b 100%);
+      border: 2px solid #fff4b8;
+      border-bottom-width: 4px;
+      border-bottom-color: #9c4a03;
+      color: #261102;
+      font-size: clamp(16px, 2.2vw, 22px);
+      font-weight: 900;
+      text-shadow: none;
+      box-shadow: 0 0 14px rgba(255, 211, 90, 0.85);
+    }
+
+    /* --------------------------------------------------------------------------
+       5E. BOTTOM-CENTER ACTION BAR (Gather, Add Wood, Fan Fire, Sit, Eat, Build Fence | Pause, Sound)
+       -------------------------------------------------------------------------- */
+    #action-bar {
+      position: absolute;
+      bottom: max(14px, env(safe-area-inset-bottom, 14px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(6px, 1vw, 10px);
+      max-width: 97vw;
+      padding: 4px;
+    }
+
+    .action-btn {
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      width: clamp(68px, 9.6vw, 94px);
+      height: clamp(64px, 8.8vw, 84px);
+      padding: 6px 4px;
+      border-radius: 16px;
+      background:
+        repeating-linear-gradient(
+          180deg,
+          rgba(255, 195, 95, 0.04) 0px,
+          rgba(255, 195, 95, 0.04) 2px,
+          rgba(0, 0, 0, 0.14) 2px,
+          rgba(0, 0, 0, 0.14) 6px
+        ),
+        linear-gradient(180deg, rgba(72, 39, 16, 0.92) 0%, rgba(36, 18, 7, 0.95) 100%);
+      border: 2px solid var(--amber-gold);
+      box-shadow:
+        0 6px 14px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 236, 168, 0.45),
+        inset 0 -3px 0 rgba(20, 9, 3, 0.85);
+      color: var(--text-white);
+      font-family: var(--font-ui);
+      transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    }
+
+    .action-btn:hover {
+      transform: translateY(-3px);
+      border-color: var(--amber-bright);
+      box-shadow:
+        0 9px 18px rgba(0, 0, 0, 0.62),
+        0 0 14px rgba(255, 196, 54, 0.42),
+        inset 0 1px 0 rgba(255, 245, 196, 0.7);
+      filter: brightness(1.08);
+    }
+
+    .action-btn:active {
+      transform: translateY(1px) scale(0.96);
+      filter: brightness(0.95);
+    }
+
+    .action-btn-label {
+      font-size: clamp(10px, 1.25vw, 13px);
+      font-weight: 800;
+      line-height: 1.05;
+      white-space: nowrap;
+      text-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.95);
+    }
+
+    .action-divider {
+      width: 2.5px;
+      height: clamp(48px, 6.8vw, 66px);
+      margin: 0 2px;
+      border-radius: 4px;
+      background: linear-gradient(180deg, #ffe27a 0%, #c96b08 50%, #3d1d06 100%);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       6. MODAL OVERLAY SCREENS (START, PAUSE, WIN, LOSE)
+       ========================================================================== */
+    .modal-screen {
+      position: absolute;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: radial-gradient(circle at center, rgba(15, 9, 4, 0.35) 0%, rgba(10, 6, 2, 0.68) 100%);
+      animation: modalPopIn 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.08);
+    }
+
+    #state-start:checked ~ .game-viewport #screen-start,
+    #state-pause:checked ~ .game-viewport #screen-pause,
+    #state-win:checked ~ .game-viewport #screen-win,
+    #state-lose:checked ~ .game-viewport #screen-lose {
+      display: flex;
+    }
+
+    @keyframes modalPopIn {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .modal-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: min(92vw, 410px);
+      gap: 10px;
+    }
+
+    /* Wooden Signboard Banner Header */
+    .wooden-sign {
+      position: relative;
+      width: 100%;
+      padding: 18px 20px 16px;
+      border-radius: 20px;
+      background:
+        repeating-linear-gradient(
+          180deg,
+          rgba(255, 210, 130, 0.08) 0px,
+          rgba(255, 210, 130, 0.08) 3px,
+          rgba(35, 14, 4, 0.22) 3px,
+          rgba(35, 14, 4, 0.22) 11px
+        ),
+        linear-gradient(180deg, var(--plank-light) 0%, var(--plank-mid) 52%, var(--plank-dark) 100%);
+      border: 3px solid #381a06;
+      box-shadow:
+        0 10px 24px rgba(0, 0, 0, 0.65),
+        inset 0 2px 0 rgba(255, 214, 150, 0.45),
+        inset 0 -4px 8px rgba(24, 10, 2, 0.75);
+      text-align: center;
+    }
+
+    /* Horizontal Plank Groove */
+    .wooden-sign::before {
+      content: "";
+      position: absolute;
+      left: 6px;
+      right: 6px;
+      top: 50%;
+      height: 3px;
+      background: rgba(28, 12, 3, 0.68);
+      box-shadow: 0 1px 0 rgba(255, 198, 125, 0.22);
+      pointer-events: none;
+    }
+
+    /* Corner Nail Heads */
+    .nail {
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #d6c3a5, #5e4b36);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+    }
+    .nail.tl { top: 8px; left: 10px; }
+    .nail.tr { top: 8px; right: 10px; }
+    .nail.bl { bottom: 8px; left: 10px; }
+    .nail.br { bottom: 8px; right: 10px; }
+
+    .foliage-top-decor {
+      position: absolute;
+      top: -34px;
+      left: -18px;
+      right: -18px;
+      height: 68px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .foliage-bottom-decor {
+      position: absolute;
+      bottom: -24px;
+      left: -16px;
+      right: -16px;
+      height: 64px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* Start Screen Title Styling */
+    .title-tasya {
+      position: relative;
+      z-index: 2;
+      display: block;
+      font-family: var(--font-display);
+      font-size: clamp(34px, 7vw, 48px);
+      font-weight: 900;
+      line-height: 0.98;
+      background: linear-gradient(180deg, #ffffff 15%, #ffd1e3 65%, #ff85b3 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 3px 0 #3a1222) drop-shadow(0 5px 8px rgba(0, 0, 0, 0.75));
+    }
+
+    .title-island {
+      position: relative;
+      z-index: 2;
+      display: block;
+      margin-top: 2px;
+      font-family: var(--font-display);
+      font-size: clamp(23px, 4.8vw, 32px);
+      font-weight: 900;
+      color: var(--amber-bright);
+      text-shadow:
+        0 3px 0 #3b1904,
+        0 5px 10px rgba(0, 0, 0, 0.8);
+    }
+
+    /* Modal Primary Glossy Amber Button */
+    .btn-glossy-amber {
+      cursor: pointer;
+      position: relative;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 88%;
+      padding: 13px 20px;
+      border-radius: 18px;
+      background: linear-gradient(180deg, #ffe26a 0%, #f79e0c 52%, #d96b04 100%);
+      border: 2.5px solid #fff0a8;
+      border-bottom: 5px solid #8c3f02;
+      box-shadow:
+        0 8px 18px rgba(0, 0, 0, 0.55),
+        inset 0 2px 2px rgba(255, 255, 255, 0.65);
+      font-family: var(--font-display);
+      font-size: clamp(20px, 4.2vw, 27px);
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow:
+        0 2px 0 #703202,
+        0 3px 6px rgba(0, 0, 0, 0.65);
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .btn-glossy-amber:hover {
+      transform: translateY(-2px) scale(1.015);
+      filter: brightness(1.06);
+    }
+
+    .btn-glossy-amber:active {
+      transform: translateY(2px) scale(0.98);
+    }
+
+    /* Modal Secondary Dark-Wood Button */
+    .btn-wood-secondary {
+      cursor: pointer;
+      position: relative;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 82%;
+      padding: 11px 18px;
+      border-radius: 16px;
+      background:
+        repeating-linear-gradient(
+          180deg,
+          rgba(255, 195, 95, 0.04) 0px,
+          rgba(255, 195, 95, 0.04) 2px,
+          rgba(0, 0, 0, 0.14) 2px,
+          rgba(0, 0, 0, 0.14) 6px
+        ),
+        linear-gradient(180deg, #5c3114 0%, #321807 100%);
+      border: 2px solid var(--amber-gold);
+      border-bottom: 4px solid #240f03;
+      box-shadow:
+        0 6px 14px rgba(0, 0, 0, 0.52),
+        inset 0 1px 0 rgba(255, 232, 165, 0.45);
+      font-family: var(--font-ui);
+      font-size: clamp(16px, 3.2vw, 20px);
+      font-weight: 800;
+      color: var(--text-white);
+      text-shadow: 0 2px 3px rgba(0, 0, 0, 0.9);
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+
+    .btn-wood-secondary:hover {
+      transform: translateY(-2px);
+      border-color: var(--amber-bright);
+    }
+
+    .btn-wood-secondary:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .sound-status-on {
+      color: var(--text-green);
+      font-weight: 900;
+    }
+
+    /* Pure CSS Expandable "How to Play" Panel on Start Screen */
+    #toggle-howto {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .howto-drawer {
+      display: none;
+      width: 92%;
+      padding: 12px 14px;
+      border-radius: 16px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--text-cream);
+      text-align: left;
+      z-index: 4;
+    }
+
+    #toggle-howto:checked ~ .howto-drawer {
+      display: block;
+      animation: modalPopIn 0.2s ease;
+    }
+
+    .howto-drawer ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .howto-drawer li strong {
+      color: var(--amber-bright);
+    }
+
+    /* Stats Box inside Win & Lose Screens */
+    .stats-panel {
+      position: relative;
+      z-index: 2;
+      width: 90%;
+      padding: 14px 18px;
+      border-radius: 18px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .stat-row {
+      font-size: clamp(16px, 3.4vw, 21px);
+      font-weight: 800;
+      color: var(--text-white);
+    }
+
+    .stat-row span {
+      font-size: clamp(19px, 4vw, 25px);
+      font-weight: 900;
+      color: var(--text-gold);
+      margin-left: 6px;
+    }
+
+    /* Win Screen Crown & Rescued Header */
+    .win-crown-wrap {
+      margin-bottom: -18px;
+      z-index: 5;
+      filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.6));
+    }
+
+    .title-rescued {
+      position: relative;
+      z-index: 2;
+      font-family: var(--font-display);
+      font-size: clamp(32px, 6.8vw, 44px);
+      font-weight: 900;
+      color: var(--amber-bright);
+      text-shadow:
+        0 3px 0 #3d1a03,
+        0 5px 10px rgba(0, 0, 0, 0.8);
+    }
+
+    /* Lose Screen Weathered Plank Title */
+    .weathered-sign {
+      transform: rotate(-1.5deg);
+      background:
+        repeating-linear-gradient(
+          180deg,
+          rgba(0, 0, 0, 0.16) 0px,
+          rgba(0, 0, 0, 0.16) 3px,
+          rgba(255, 190, 120, 0.05) 3px,
+          rgba(255, 190, 120, 0.05) 12px
+        ),
+        linear-gradient(180deg, #6e4120 0%, #4d2b12 55%, #361c0a 100%);
+    }
+
+    .title-lose {
+      position: relative;
+      z-index: 2;
+      font-family: var(--font-display);
+      font-size: clamp(28px, 6vw, 39px);
+      font-weight: 900;
+      line-height: 1.05;
+      background: linear-gradient(180deg, #ffffff 20%, #ffd2d8 65%, #ff6b7d 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 3px 0 #380e14) drop-shadow(0 5px 8px rgba(0, 0, 0, 0.8));
+    }
+
+    /* ==========================================================================
+       7. MOBILE PORTRAIT & SMALL SCREEN ADAPTIVE REFINEMENTS
+       ========================================================================== */
+    @media (max-width: 720px) {
+      #hud-top-left {
+        gap: 6px;
+        padding: 5px 10px;
+      }
+
+      .hud-time-segment {
+        gap: 5px;
+      }
+
+      .hud-time-divider {
+        height: 22px;
+      }
+
+      #pickup-toasts {
+        top: calc(env(safe-area-inset-top, 8px) + 92px);
+      }
+
+      #hud-top-right {
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+      }
+
+      .status-bar-pill {
+        min-width: 175px;
+        padding: 4px 8px;
+      }
+
+      .resource-stack {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        max-width: 190px;
+        gap: 4px;
+      }
+
+      .resource-pill {
+        min-width: 58px;
+        padding: 3px 8px 3px 6px;
+        gap: 5px;
+      }
+
+      .score-pill {
+        min-width: 82px;
+      }
+
+      #interaction-prompt {
+        top: 56%;
+        padding: 7px 14px;
+        gap: 8px;
+      }
+
+      #action-bar {
+        flex-wrap: wrap;
+        width: 96vw;
+        gap: 5px;
+        bottom: max(8px, env(safe-area-inset-bottom, 8px));
+      }
+
+      .action-btn {
+        width: calc(25% - 6px);
+        min-width: 66px;
+        height: 58px;
+        border-radius: 13px;
+      }
+
+      .action-divider {
+        display: none;
+      }
+    }
+
+    @media (max-height: 460px) and (orientation: landscape) {
+      #pickup-toasts {
+        transform: translateX(-50%) scale(0.84);
+        transform-origin: top center;
+      }
+      #interaction-prompt {
+        top: 48%;
+        transform: translate(-50%, -50%) scale(0.88);
+      }
+      .action-btn {
+        height: 54px;
+        width: 72px;
+      }
+    }
+  
+    /* ==========================================================================
+       GAME OVERRIDES — integrasi (bukan bagian file user; jangan copy ke ui-user.html)
+       ========================================================================== */
+    /* Canvas 3D di bawah UI: viewport transparan, klik tembus ke canvas kecuali
+       elemen interaktif.
+       BUG (probe 2026-12-01: HUD kiri top=732): canvas #app setSize 100vh di
+       flow normal mendorong .game-viewport (100dvh) satu viewport ke bawah,
+       jadi SEMUA HUD + layar Start/Pause/Win/Lose tidak kelihatan. Perbaikan:
+       kunci .game-viewport menempel viewport (fixed, inset 0) dan kunci #app
+       juga, supaya canvas + UI selalu bertumpuk di layar yang sama.
+       (Uji A/B 2026-12-02: tab renderer mati 4x di SwiftShader TANPA baris
+       ini juga — penyebab crash adalah GPU process VM, bukan CSS ini.
+       Boot stabil dengan --disable-gpu; Chrome asli user pakai GPU beneran.) */
+    .game-viewport { background: transparent; pointer-events: none; position: fixed; inset: 0; z-index: 10; }
+    #app { position: fixed; inset: 0; z-index: 0; }
+    #app canvas { display: block; }
+    #hud-layer { pointer-events: none; }
+    .modal-screen { pointer-events: auto; }
+    #hud-top-left, #hud-top-right, #interaction-prompt, #action-bar { pointer-events: auto; }
+    /* Switcher preview dihapus -> HUD naik ke tepi atas. HUD kiri tetap 12px;
+       HUD kanan turun ke 48px supaya tidak ketutup tombol bahasa (pojok kanan
+       atas, kecil, z-index di atas semua layar). */
+    #hud-top-left { top: max(12px, env(safe-area-inset-top, 12px)); }
+    #hud-top-right { top: max(48px, calc(env(safe-area-inset-top, 12px) + 36px)); }
+    #pickup-toasts { top: max(12px, env(safe-area-inset-top, 12px)); }
+    @media (max-width: 720px) {
+      /* HP portrait: toast turun ke bawah kolom HUD kanan (kolomnya tinggi
+         ~220px), supaya tidak menumpuk bar status. */
+      #pickup-toasts { top: 280px; }
+    }
+    /* Tombol bahasa EN/ID — KECIL, pojok kanan atas, di atas semua layar
+       (termasuk Start/Pause/Win/Lose, z-index 100). Isi: EN | ID, yang aktif
+       disorot. Jangan diperbesar / dipindah ke tengah. */
+    #btn-lang {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top, 10px));
+      right: 12px;
+      z-index: 150;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      padding: 5px 8px;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 198, 72, 0.85);
+      background: linear-gradient(180deg, #6e4120 0%, #4d2b12 55%, #361c0a 100%);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 236, 168, 0.35);
+      color: #fff5db;
+      font: 800 12px/1 inherit;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    #btn-lang .lang-seg { opacity: 0.55; padding: 2px 3px; border-radius: 6px; }
+    #btn-lang .lang-seg.active { opacity: 1; background: rgba(255, 198, 72, 0.4); color: #ffe27a; }
+    #btn-lang .lang-sep { opacity: 0.5; }
+    /* Kontrol sentuh Android — HANYA tampil kalau body.is-touch (deteksi di
+       main.js: pointer coarse / ontouchstart / maxTouchPoints). Desktop:
+       display none, keyboard+mouse tetap seperti biasa. */
+    #touch-actions {
+      display: none;
+      position: fixed;
+      right: 16px;
+      bottom: 150px;
+      z-index: 40;
+      pointer-events: auto;
+      flex-direction: row;
+      gap: 10px;
+    }
+    body.is-touch #touch-actions { display: flex; }
+    .touch-action-btn {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(255, 198, 72, 0.85);
+      background: linear-gradient(180deg, rgba(110, 65, 32, 0.92) 0%, rgba(54, 28, 10, 0.92) 100%);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 236, 168, 0.35);
+      color: #fff5db;
+      font: 800 11px/1.1 inherit;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .touch-action-btn:active { filter: brightness(1.25); transform: scale(0.96); }
+    @media (max-width: 720px) {
+      #touch-actions { bottom: 140px; right: 12px; }
+      .touch-action-btn { width: 60px; height: 60px; }
+    }
+    /* Toast pickup: sembunyi sampai di-flash JS. */
+    .pickup-toast { visibility: hidden; }
+    .pickup-toast.show { visibility: visible; }
+    /* Bar tambahan (Health + Fuel) — gaya sama seperti Warmth/Energy. */
+    #health-fill {
+      width: 100%;
+      background: linear-gradient(180deg, #ff6b6b 0%, #e62e2e 55%, #991313 100%);
+      box-shadow: 0 0 8px rgba(230, 46, 46, 0.65);
+    }
+    #fuel-fill {
+      width: 60%;
+      background: linear-gradient(180deg, #ffd35a 0%, #f59e0b 55%, #b85305 100%);
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+    }
+    .fire-state-line {
+      font-size: 11px;
+      color: rgba(255, 245, 219, 0.78);
+      text-align: right;
+      margin-top: 2px;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    }
+    /* Tombol aksi yang sedang bisa dipakai (dulu .action-btn.ready di CSS lama). */
+    .action-btn.ready {
+      border-color: var(--amber-bright);
+      box-shadow:
+        0 0 16px rgba(255, 196, 54, 0.55),
+        0 6px 14px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 236, 168, 0.45);
+      filter: brightness(1.12);
+    }
+    /* Progress kumpul (tahan E) di bawah prompt. */
+    #gather-bar {
+      position: absolute;
+      left: 50%;
+      top: 57%;
+      transform: translateX(-50%);
+      width: 220px;
+      height: 12px;
+      background: rgba(14, 7, 2, 0.85);
+      border: 1.5px solid rgba(255, 198, 72, 0.75);
+      border-radius: 999px;
+      overflow: hidden;
+      z-index: 25;
+    }
+    #gather-fill { height: 100%; width: 0%; background: #86efac; border-radius: 999px; }
+    .menu-best-line {
+      font-size: 12px;
+      color: rgba(255, 245, 219, 0.7);
+      text-align: center;
+      position: relative;
+      z-index: 4;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    }
+    .lose-cause-line {
+      font-size: 14px;
+      color: #fff5db;
+      text-align: center;
+      position: relative;
+      z-index: 2;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    }
+    /* Teks melayang (damage/pickup) + joystick sentuh — dari CSS game lama. */
+    #float-layer { position: fixed; inset: 0; pointer-events: none; z-index: 30; overflow: hidden; }
+    .float-text {
+      position: absolute; transform: translate(-50%, -50%);
+      font-weight: 800; font-size: 15px; color: #fff;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
+      transition: transform 1.2s ease-out, opacity 1.2s ease-out;
+      opacity: 1; pointer-events: none; white-space: nowrap;
+    }
+    .float-text.rise { transform: translate(-50%, -180%); opacity: 0; }
+    .float-text.good { color: #86efac; }
+    .float-text.bad { color: #fca5a5; }
+    .joy-base {
+      position: fixed; width: 120px; height: 120px; border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06);
+      display: none; pointer-events: none; z-index: 20;
+    }
+    /* Joystick TETAP di kiri bawah (di atas action bar) — hanya di layar sentuh.
+       input.js memakai titik tengah lingkaran ini sebagai origin (bukan titik
+       sentuh), dan tidak menyembunyikannya lagi saat jari diangkat. */
+    body.is-touch .joy-base {
+      display: block; left: 20px; top: auto; bottom: 150px;
+      border-color: rgba(255, 198, 72, 0.55); background: rgba(255, 255, 255, 0.08);
+    }
+    @media (max-width: 720px) {
+      body.is-touch .joy-base { left: 16px; bottom: 140px; }
+    }
+    .joy-knob {
+      position: absolute; width: 52px; height: 52px; border-radius: 50%;
+      background: rgba(255, 180, 100, 0.55); border: 2px solid rgba(255, 255, 255, 0.5);
+      left: 34px; top: 34px;
+    }
+</style>
+</head>
+<body>
+<div id="err-box" style="display:none;position:fixed;left:12px;right:12px;top:12px;z-index:9999;background:#7f1d1d;color:#fff;font:12px monospace;padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-word"></div>
+<script>
+window.onerror = function (msg, src, line, col) {
+  var b = document.getElementById('err-box');
+  b.style.display = 'block';
+  b.textContent = 'ERROR: ' + msg + '\n' + (src || '') + ':' + line + ':' + col;
+};
+window.addEventListener('unhandledrejection', function (e) {
+  var b = document.getElementById('err-box');
+  b.style.display = 'block';
+  b.textContent = 'PROMISE ERROR: ' + (e.reason && e.reason.message ? e.reason.message : e.reason);
+});
+</script>
+<div id="app"></div>
+<div id="float-layer"></div>
+<div id="hud-debug" style="display:none">&hellip;</div>
+
+  <!-- ========================================================================
+       PURE CSS SCREEN STATE SWITCHER (ZERO JAVASCRIPT)
+       ======================================================================== -->
+  <input type="radio" name="ui-screen" id="state-hud" class="state-radio" checked />
+  <input type="radio" name="ui-screen" id="state-start" class="state-radio" />
+  <input type="radio" name="ui-screen" id="state-pause" class="state-radio" />
+  <input type="radio" name="ui-screen" id="state-win" class="state-radio" />
+  <input type="radio" name="ui-screen" id="state-lose" class="state-radio" />
+
+  
+
+  <!-- ========================================================================
+       GAME VIEWPORT & SIMULATED TROPICAL ISLAND BACKDROP
+       ======================================================================== -->
+  <main class="game-viewport">
+
+    <!-- ======================================================================
+         1. LIVE GAMEPLAY HUD OVERLAY
+         ====================================================================== -->
+    <div id="hud-layer">
+      <!-- TOP-LEFT: Day (Day 1/3) | Clock (Day 06:00) | Weather (Clear) -->
+      <section id="hud-top-left" class="wood-amber-panel" aria-label="Day, Time, and Weather">
+        <!-- Tropical Palm Leaves Corner Accent -->
+        <svg class="corner-palm-cluster" viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M44 42 C32 24, 16 18, 4 24 C14 27, 23 32, 34 44 Z" fill="#2d7a14" stroke="#163d08" stroke-width="2"/>
+          <path d="M46 38 C38 18, 26 8, 12 8 C21 15, 29 24, 38 40 Z" fill="#52b825" stroke="#1b4d0a" stroke-width="2"/>
+          <path d="M48 36 C48 16, 40 5, 28 2 C34 11, 39 21, 42 38 Z" fill="#7ce038" stroke="#225e0e" stroke-width="2"/>
+        </svg>
+
+        <!-- Day 1/3 -->
+        <div class="hud-time-segment">
+          <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="4" y="6" width="24" height="22" rx="4" fill="#ffffff" stroke="#2a1608" stroke-width="2"/>
+            <path d="M4 10 C4 7.8 5.8 6 8 6 H24 C26.2 6 28 7.8 28 10 V13 H4 Z" fill="#e63946"/>
+            <rect x="9" y="3" width="3" height="6" rx="1.5" fill="#d9d9d9" stroke="#2a1608" stroke-width="1.2"/>
+            <rect x="20" y="3" width="3" height="6" rx="1.5" fill="#d9d9d9" stroke="#2a1608" stroke-width="1.2"/>
+            <g fill="#4a4a4a">
+              <rect x="8" y="16" width="3" height="3" rx="0.6"/>
+              <rect x="14.5" y="16" width="3" height="3" rx="0.6"/>
+              <rect x="21" y="16" width="3" height="3" rx="0.6"/>
+              <rect x="8" y="21.5" width="3" height="3" rx="0.6"/>
+              <rect x="14.5" y="21.5" width="3" height="3" rx="0.6"/>
+              <rect x="21" y="21.5" width="3" height="3" rx="0.6"/>
+            </g>
+          </svg>
+          <div class="hud-time-stack">
+            <span id="hud-day-label" class="hud-time-label text-stroke-dark">Day</span>
+            <span id="hud-day" class="hud-time-value text-stroke-dark">1/3</span>
+          </div>
+        </div>
+
+        <div class="hud-time-divider" aria-hidden="true"></div>
+
+        <!-- Clock Day 06:00 -->
+        <div class="hud-time-segment">
+          <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="17" r="11" fill="#ffffff" stroke="#2a1608" stroke-width="2.5"/>
+            <rect x="13.5" y="2.5" width="5" height="3" rx="1" fill="#e0e0e0" stroke="#2a1608" stroke-width="1.5"/>
+            <path d="M16 10 V17 L21 19.5" fill="none" stroke="#2a1608" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="16" cy="17" r="2" fill="#e63946"/>
+          </svg>
+          <div class="hud-time-stack">
+            <span id="hud-clock-label" class="hud-time-label text-stroke-dark">Day</span>
+            <span id="hud-clock" class="hud-time-value text-stroke-dark">06:00</span>
+          </div>
+        </div>
+
+        <div class="hud-time-divider" aria-hidden="true"></div>
+
+        <!-- Weather Clear -->
+        <div class="hud-time-segment">
+          <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+            <g stroke="#ffb703" stroke-width="2.6" stroke-linecap="round">
+              <line x1="16" y1="2" x2="16" y2="5.5"/>
+              <line x1="16" y1="26.5" x2="16" y2="30"/>
+              <line x1="2" y1="16" x2="5.5" y2="16"/>
+              <line x1="26.5" y1="16" x2="30" y2="16"/>
+              <line x1="6.1" y1="6.1" x2="8.6" y2="8.6"/>
+              <line x1="23.4" y1="23.4" x2="25.9" y2="25.9"/>
+              <line x1="25.9" y1="6.1" x2="23.4" y2="8.6"/>
+              <line x1="8.6" y1="23.4" x2="6.1" y2="25.9"/>
+            </g>
+            <circle cx="16" cy="16" r="7.5" fill="#ffd60a" stroke="#7c3a02" stroke-width="1.8"/>
+          </svg>
+          <span id="hud-weather" class="hud-weather-text text-stroke-dark">Clear</span>
+        </div>
+      </section>
+
+      <!-- TOP-CENTER: Pickup Toasts (+1 Wood, +1 Coconut, +1 Guava, +1 Mango) -->
+      <section id="pickup-toasts" aria-live="polite" aria-label="Pickup Notifications">
+        <svg class="toast-burst-left" viewBox="0 0 24 48" aria-hidden="true">
+          <polygon points="22,12 4,6 6,12" fill="#ffd35a" stroke="#6b3402" stroke-width="1"/>
+          <polygon points="20,24 2,24 4,29" fill="#ffd35a" stroke="#6b3402" stroke-width="1"/>
+          <polygon points="22,36 4,42 6,36" fill="#ffd35a" stroke="#6b3402" stroke-width="1"/>
+        </svg>
+
+        <div id="toast-wood" data-pickup="wood" class="pickup-toast wood-amber-panel text-stroke-dark">
+          <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M6 20 L20 6 C23 5 27 9 26 12 L12 26 C9 27 5 23 6 20 Z" fill="#c97a38" stroke="#3b1b06" stroke-width="2"/>
+            <circle cx="9.5" cy="22.5" r="3.5" fill="#f3c68f" stroke="#3b1b06" stroke-width="1.6"/>
+          </svg>
+          <span>+1 Wood</span>
+        </div>
+
+        <div id="toast-coconut" data-pickup="coconut" class="pickup-toast wood-amber-panel text-stroke-dark">
+          <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="17" r="11" fill="#7a4422" stroke="#2d1506" stroke-width="2"/>
+            <path d="M7 13 C10 8, 22 8, 25 13 C22 17, 10 17, 7 13 Z" fill="#ffffff"/>
+            <ellipse cx="16" cy="12.5" rx="6" ry="2.5" fill="#d9cbb8"/>
+          </svg>
+          <span>+1 Coconut</span>
+        </div>
+
+        <div id="toast-guava" data-pickup="guava" class="pickup-toast wood-amber-panel text-stroke-dark">
+          <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true">
+            <ellipse cx="16" cy="18" rx="9.5" ry="10.5" fill="#7ce038" stroke="#1f540a" stroke-width="2"/>
+            <path d="M16 8 C19 4, 25 5, 26 8 C22 10, 18 9, 16 8 Z" fill="#43a01c" stroke="#1f540a" stroke-width="1.5"/>
+          </svg>
+          <span>+1 Guava</span>
+        </div>
+
+        <div id="toast-mango" data-pickup="mango" class="pickup-toast wood-amber-panel text-stroke-dark">
+          <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M17 6 C23 6, 26 13, 24 21 C22 27, 14 29, 10 25 C6 21, 9 12, 17 6 Z" fill="#ff9e1b" stroke="#4a1d04" stroke-width="2"/>
+            <path d="M18 7 C22 8, 24 13, 22 18" fill="none" stroke="#ff4d2e" stroke-width="3" stroke-linecap="round"/>
+            <path d="M17 6 C14 3, 9 4, 8 7 C11 8, 15 7, 17 6 Z" fill="#52b825" stroke="#1b4d0a" stroke-width="1.4"/>
+          </svg>
+          <span>+1 Mango</span>
+        </div>
+
+        <div id="toast" class="pickup-toast wood-amber-panel text-stroke-dark"><span id="toast-msg"></span></div>
+
+        <svg class="toast-burst-right" viewBox="0 0 24 48" aria-hidden="true">
+          <polygon points="2,12 20,6 18,12" fill="#ffd35a" stroke="#6b3402" stroke-width="1"/>
+          <polygon points="4,24 22,24 20,29" fill="#ffd35a" stroke="#6b3402" stroke-width="1"/>
+          <polygon points="2,36 20,42 18,36" fill="#ffd35a" stroke="#6b3402" stroke-width="1"/>
+        </svg>
+      </section>
+
+      <!-- TOP-RIGHT: Warmth & Energy Bars + Wood, Coconut, Guava, Mango, Fence, Score -->
+      <section id="hud-top-right" aria-label="Status Bars and Resources">
+        <!-- Warmth & Energy Bars -->
+        <div class="status-bars-column">
+          <div class="status-bar-pill wood-amber-panel">
+            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+              <path d="M16 28 C16 28, 4 20, 4 11.5 C4 7.5, 7.2 4.5, 11 4.5 C13.5 4.5, 15.2 5.8, 16 7.4 C16.8 5.8, 18.5 4.5, 21 4.5 C24.8 4.5, 28 7.5, 28 11.5 C28 20, 16 28, 16 28 Z" fill="#ff3b4e" stroke="#3b080e" stroke-width="2"/>
+            </svg>
+            <span class="status-bar-label text-stroke-dark">Health</span>
+            <div class="status-bar-track" role="progressbar" aria-label="Health" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
+              <div id="health-fill" class="status-bar-fill"></div>
+            </div>
+          </div>
+
+          <div class="status-bar-pill wood-amber-panel">
+            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+              <path d="M16 28 C16 28, 4 20, 4 11.5 C4 7.5, 7.2 4.5, 11 4.5 C13.5 4.5, 15.2 5.8, 16 7.4 C16.8 5.8, 18.5 4.5, 21 4.5 C24.8 4.5, 28 7.5, 28 11.5 C28 20, 16 28, 16 28 Z" fill="#ff3b4e" stroke="#3b080e" stroke-width="2"/>
+              <path d="M8.5 10 C8.5 8, 10.5 7, 12 7.5" fill="none" stroke="#ffc2c8" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span class="status-bar-label text-stroke-dark">Warmth</span>
+            <div class="status-bar-track" role="progressbar" aria-label="Warmth" aria-valuenow="92" aria-valuemin="0" aria-valuemax="100">
+              <div id="warmth-fill" class="status-bar-fill"></div>
+            </div>
+          </div>
+
+          <div class="status-bar-pill wood-amber-panel">
+            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+              <polygon points="18,2 6,18 15,18 13,30 26,14 17,14" fill="#ffe135" stroke="#472802" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+            <span class="status-bar-label text-stroke-dark">Energy</span>
+            <div class="status-bar-track" role="progressbar" aria-label="Energy" aria-valuenow="78" aria-valuemin="0" aria-valuemax="100">
+              <div id="energy-fill" class="status-bar-fill"></div>
+            </div>
+          </div>
+
+          <div class="status-bar-pill wood-amber-panel">
+            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+              <path d="M16 28 C16 28, 6 20, 6 12 C6 8, 9 5, 12.5 5 C14.5 5, 16 6.5, 16 8 C16 6.5, 17.5 5, 19.5 5 C23 5, 26 8, 26 12 C26 20, 16 28, 16 28 Z" fill="#ff8c1a" stroke="#3b0c02" stroke-width="2"/>
+            </svg>
+            <span class="status-bar-label text-stroke-dark">Fuel</span>
+            <div class="status-bar-track" role="progressbar" aria-label="Fire fuel" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100">
+              <div id="fuel-fill" class="status-bar-fill"></div>
+            </div>
+          </div>
+          <div id="fire-state" class="fire-state-line">Fire is lit</div>
+        </div>
+
+        <!-- Resource Counters Stack -->
+        <div class="resource-stack">
+          <!-- Wood -->
+          <div class="resource-pill wood-amber-panel">
+            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+              <path d="M6 20 L20 6 C23 5 27 9 26 12 L12 26 C9 27 5 23 6 20 Z" fill="#c97a38" stroke="#3b1b06" stroke-width="2"/>
+              <circle cx="9.5" cy="22.5" r="3.5" fill="#f3c68f" stroke="#3b1b06" stroke-width="1.6"/>
+            </svg>
+            <span id="res-wood" class="resource-count text-stroke-dark">5</span>
+          </div>
+
+          <!-- Coconut -->
+          <div class="resource-pill wood-amber-panel">
+            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+              <circle cx="16" cy="17" r="11" fill="#7a4422" stroke="#2d1506" stroke-width="2"/>
+              <path d="M7 13 C10 8, 22 8, 25 13 C22 17, 10 17, 7 13 Z" fill="#ffffff"/>
+              <ellipse cx="16" cy="12.5" rx="6" ry="2.5" fill="#d9cbb8"/>
+            </svg>
+            <span id="res-coconut" class="resource-count text-stroke-dark">3</span>
+          </div>
+
+          <!-- Guava -->
+          <div class="resource-pill wood-amber-panel">
+            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+              <ellipse cx="16" cy="18" rx="9.5" ry="10.5" fill="#7ce038" stroke="#1f540a" stroke-width="2"/>
+              <path d="M16 8 C19 4, 25 5, 26 8 C22 10, 18 9, 16 8 Z" fill="#43a01c" stroke="#1f540a" stroke-width="1.5"/>
+            </svg>
+            <span id="res-guava" class="resource-count text-stroke-dark">2</span>
+          </div>
+
+          <!-- Mango -->
+          <div class="resource-pill wood-amber-panel">
+            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+              <path d="M17 6 C23 6, 26 13, 24 21 C22 27, 14 29, 10 25 C6 21, 9 12, 17 6 Z" fill="#ff9e1b" stroke="#4a1d04" stroke-width="2"/>
+              <path d="M18 7 C22 8, 24 13, 22 18" fill="none" stroke="#ff4d2e" stroke-width="3" stroke-linecap="round"/>
+              <path d="M17 6 C14 3, 9 4, 8 7 C11 8, 15 7, 17 6 Z" fill="#52b825" stroke="#1b4d0a" stroke-width="1.4"/>
+            </svg>
+            <span id="res-mango" class="resource-count text-stroke-dark">1</span>
+          </div>
+
+          <!-- Fence -->
+          <div class="resource-pill wood-amber-panel">
+            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+              <rect x="4" y="11" width="24" height="3.5" rx="1" fill="#b86b28" stroke="#3b1b06" stroke-width="1.5"/>
+              <rect x="4" y="20" width="24" height="3.5" rx="1" fill="#b86b28" stroke="#3b1b06" stroke-width="1.5"/>
+              <path d="M7 27 V9 L9.5 6 L12 9 V27 Z" fill="#e09448" stroke="#3b1b06" stroke-width="1.6"/>
+              <path d="M20 27 V9 L22.5 6 L25 9 V27 Z" fill="#e09448" stroke="#3b1b06" stroke-width="1.6"/>
+            </svg>
+            <span id="res-fence" class="resource-count text-stroke-dark">0</span>
+          </div>
+
+          <!-- Score -->
+          <div class="resource-pill score-pill wood-amber-panel">
+            <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+              <polygon points="16,2.5 20.1,10.8 29.3,12.1 22.6,18.6 24.2,27.8 16,23.4 7.8,27.8 9.4,18.6 2.7,12.1 11.9,10.8" fill="#ffd60a" stroke="#592c02" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+            <div class="score-info">
+              <span class="score-label text-stroke-dark">Score:</span>
+              <span id="res-score" class="score-value text-stroke-dark">120</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CENTER CONTEXTUAL INTERACTION PROMPT -->
+      <section id="interaction-prompt" class="wood-amber-panel" role="status" aria-live="assertive" style="display:none">
+        <svg class="prompt-rays-left" viewBox="0 0 32 56" aria-hidden="true">
+          <polygon points="30,12 4,3 8,14" fill="#ffd35a" stroke="#612d02" stroke-width="1.4"/>
+          <polygon points="28,28 2,28 5,34" fill="#ffd35a" stroke="#612d02" stroke-width="1.4"/>
+          <polygon points="30,44 4,53 8,42" fill="#ffd35a" stroke="#612d02" stroke-width="1.4"/>
+        </svg>
+
+        <!-- Large Tropical Mango Icon -->
+        <svg id="prompt-icon-wood" width="38" height="38" viewBox="0 0 32 32" aria-hidden="true" style="display:none">
+          <path d="M6 20 L20 6 C23 5 27 9 26 12 L12 26 C9 27 5 23 6 20 Z" fill="#c97a38" stroke="#3b1b06" stroke-width="2"/>
+          <circle cx="9.5" cy="22.5" r="3.5" fill="#f3c68f" stroke="#3b1b06" stroke-width="1.6"/>
+        </svg>
+        <svg id="prompt-icon-coconut" width="38" height="38" viewBox="0 0 32 32" aria-hidden="true" style="display:none">
+          <circle cx="16" cy="17" r="11" fill="#7a4422" stroke="#2d1506" stroke-width="2"/>
+          <path d="M7 13 C10 8, 22 8, 25 13 C22 17, 10 17, 7 13 Z" fill="#ffffff"/>
+          <ellipse cx="16" cy="12.5" rx="6" ry="2.5" fill="#d9cbb8"/>
+        </svg>
+        <svg id="prompt-icon-guava" width="38" height="38" viewBox="0 0 32 32" aria-hidden="true" style="display:none">
+          <ellipse cx="16" cy="18" rx="9.5" ry="10.5" fill="#7ce038" stroke="#1f540a" stroke-width="2"/>
+          <path d="M16 8 C19 4, 25 5, 26 8 C22 10, 18 9, 16 8 Z" fill="#43a01c" stroke="#1f540a" stroke-width="1.5"/>
+        </svg>
+        <svg id="prompt-icon-mango" width="38" height="38" viewBox="0 0 36 36" aria-hidden="true">
+          <path d="M19 6 C26 6, 30 14, 27 24 C25 31, 15 33, 10 28 C5 23, 9 13, 19 6 Z" fill="#ffb01f" stroke="#4a1d04" stroke-width="2.2"/>
+          <path d="M20 7 C25 9, 27 15, 25 21" fill="none" stroke="#ff4526" stroke-width="4" stroke-linecap="round"/>
+          <path d="M19 6 C15 2, 9 3, 7 7 C11 9, 16 7, 19 6 Z" fill="#52b825" stroke="#1b4d0a" stroke-width="1.8"/>
+        </svg>
+
+        <div class="prompt-text text-stroke-dark">
+          <span>Hold</span>
+          <kbd id="prompt-keycap" class="keycap-e">E</kbd>
+          <span id="prompt-action-label">to pick mango</span>
+        </div>
+
+        <svg class="prompt-rays-right" viewBox="0 0 32 56" aria-hidden="true">
+          <polygon points="2,12 28,3 24,14" fill="#ffd35a" stroke="#612d02" stroke-width="1.4"/>
+          <polygon points="4,28 30,28 27,34" fill="#ffd35a" stroke="#612d02" stroke-width="1.4"/>
+          <polygon points="2,44 28,53 24,42" fill="#ffd35a" stroke="#612d02" stroke-width="1.4"/>
+        </svg>
+      </section>
+
+      <div id="gather-bar" style="display:none"><div id="gather-fill"></div></div>
+
+      <!-- BOTTOM-CENTER ACTION BUTTON BAR -->
+      <nav id="action-bar" aria-label="Survival Actions">
+        <!-- Gather -->
+        <button type="button" id="btn-gather" class="action-btn">
+          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="14.5" y="10" width="3.5" height="18" rx="1.5" transform="rotate(35 16 19)" fill="#d48942" stroke="#361804" stroke-width="1.6"/>
+            <path d="M15 6 L25 13 L21 18 L12 10 Z" fill="#ffd60a" stroke="#361804" stroke-width="1.8" stroke-linejoin="round"/>
+          </svg>
+          <span class="action-btn-label">Gather</span>
+        </button>
+
+        <!-- Add Wood -->
+        <button type="button" id="btn-add-wood" class="action-btn">
+          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M5 21 L14 14 L21 18 L12 25 Z" fill="#c97a38" stroke="#361804" stroke-width="1.6"/>
+            <circle cx="8.5" cy="23" r="3" fill="#f3c68f" stroke="#361804" stroke-width="1.5"/>
+            <path d="M14 22 L23 15 L29 19 L20 26 Z" fill="#b56728" stroke="#361804" stroke-width="1.6"/>
+            <circle cx="17" cy="24" r="3" fill="#f3c68f" stroke="#361804" stroke-width="1.5"/>
+            <path d="M10 15 L19 8 L25 12 L16 19 Z" fill="#db8b44" stroke="#361804" stroke-width="1.6"/>
+            <circle cx="13" cy="17" r="3" fill="#f3c68f" stroke="#361804" stroke-width="1.5"/>
+          </svg>
+          <span class="action-btn-label">Add Wood</span>
+        </button>
+
+        <!-- Fan Fire -->
+        <button type="button" id="btn-fan-fire" class="action-btn">
+          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 4 C20 10, 26 14, 24 22 C23 26.5, 19.5 29, 16 29 C12.5 29, 8.5 26, 8 21 C7.5 16, 11 13, 12 10 C12.5 13, 14 14, 15 12 C14.5 9, 15 6, 16 4 Z" fill="#ff5400" stroke="#3b0c02" stroke-width="1.8"/>
+            <path d="M16 13 C18.5 16.5, 21 19, 20 23.5 C19.2 26, 17.5 27.5, 16 27.5 C14.2 27.5, 12.2 25.8, 12 23 C11.8 20, 14.5 17.5, 16 13 Z" fill="#ffd60a"/>
+          </svg>
+          <span class="action-btn-label">Fan Fire</span>
+        </button>
+
+        <!-- Sit -->
+        <button type="button" id="btn-sit" class="action-btn">
+          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="15" cy="7.5" r="3.2" fill="#ffffff" stroke="#241104" stroke-width="1.5"/>
+            <path d="M13 12.5 L12 20.5 H20.5 L23 27.5" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M13 15 L18 18" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+            <path d="M9 17 V24.5 H18" fill="none" stroke="#ffd35a" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+          <span class="action-btn-label">Sit</span>
+        </button>
+
+        <!-- Eat -->
+        <button type="button" id="btn-eat" class="action-btn">
+          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M8 6 L24 24" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M6 8 L10 12 M9 5 L13 9" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M23 6 C25 8, 25 13, 21 16 L9 26" fill="none" stroke="#ffd35a" stroke-width="3.2" stroke-linecap="round"/>
+          </svg>
+          <span class="action-btn-label">Eat</span>
+        </button>
+
+        <!-- Build Fence -->
+        <button type="button" id="btn-build-fence" class="action-btn">
+          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="4" y="11.5" width="24" height="3.5" rx="1" fill="#e08d3c" stroke="#361804" stroke-width="1.5"/>
+            <rect x="4" y="20.5" width="24" height="3.5" rx="1" fill="#e08d3c" stroke="#361804" stroke-width="1.5"/>
+            <path d="M8 27.5 V9 L10.5 6 L13 9 V27.5 Z" fill="#ffb84d" stroke="#361804" stroke-width="1.6"/>
+            <path d="M19 27.5 V9 L21.5 6 L24 9 V27.5 Z" fill="#ffb84d" stroke="#361804" stroke-width="1.6"/>
+          </svg>
+          <span class="action-btn-label">Build Fence</span>
+        </button>
+
+        <div class="action-divider" aria-hidden="true"></div>
+
+        <!-- Pause -->
+        <button type="button" id="btn-pause" class="action-btn">
+          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="8" y="6" width="6" height="20" rx="2" fill="#ffe135" stroke="#472802" stroke-width="2"/>
+            <rect x="18" y="6" width="6" height="20" rx="2" fill="#ffe135" stroke="#472802" stroke-width="2"/>
+          </svg>
+          <span class="action-btn-label">Pause</span>
+        </button>
+
+        <!-- Sound -->
+        <button type="button" id="btn-sound" class="action-btn">
+          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M6 12 H11 L18 6 V26 L11 20 H6 Z" fill="#ffe135" stroke="#472802" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M22 11 C24.5 13.5, 24.5 18.5, 22 21" fill="none" stroke="#ffe135" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M25.5 8 C29.5 12, 29.5 20, 25.5 24" fill="none" stroke="#ffe135" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <span id="btn-mute-label" class="action-btn-label">Sound</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ======================================================================
+         2. START SCREEN ("Tasya: Island Survival")
+         ====================================================================== -->
+    <section id="screen-start" class="modal-screen" aria-label="Start Screen">
+      <div class="modal-card">
+        <div class="wooden-sign">
+          <span class="nail tl"></span>
+          <span class="nail tr"></span>
+          <span class="nail bl"></span>
+          <span class="nail br"></span>
+
+          <!-- Palm Fronds & Tropical Hibiscus Flowers -->
+          <svg class="foliage-top-decor" viewBox="0 0 420 80" aria-hidden="true">
+            <!-- Left Palms -->
+            <path d="M65 55 C45 25, 20 18, 2 28 C18 30, 35 38, 55 58 Z" fill="#328a17" stroke="#163d08" stroke-width="2.2"/>
+            <path d="M72 52 C62 20, 42 6, 18 8 C34 17, 48 30, 62 54 Z" fill="#5cc928" stroke="#1a4a0a" stroke-width="2.2"/>
+            <path d="M78 50 C82 22, 72 6, 54 2 C60 15, 66 28, 70 52 Z" fill="#82e63c" stroke="#225e0e" stroke-width="2.2"/>
+            <!-- Right Palms -->
+            <path d="M355 55 C375 25, 400 18, 418 28 C402 30, 385 38, 365 58 Z" fill="#328a17" stroke="#163d08" stroke-width="2.2"/>
+            <path d="M348 52 C358 20, 378 6, 402 8 C386 17, 372 30, 358 54 Z" fill="#5cc928" stroke="#1a4a0a" stroke-width="2.2"/>
+            <path d="M342 50 C338 22, 348 6, 366 2 C360 15, 354 28, 350 52 Z" fill="#82e63c" stroke="#225e0e" stroke-width="2.2"/>
+            <!-- Left Hibiscus -->
+            <g transform="translate(52, 54)">
+              <circle cx="0" cy="-7" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+              <circle cx="7" cy="-2" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+              <circle cx="4" cy="6" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+              <circle cx="-4" cy="6" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+              <circle cx="-7" cy="-2" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+              <circle cx="0" cy="0" r="3.5" fill="#ffd23f"/>
+            </g>
+            <!-- Right Hibiscus -->
+            <g transform="translate(368, 54)">
+              <circle cx="0" cy="-7" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+              <circle cx="7" cy="-2" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+              <circle cx="4" cy="6" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+              <circle cx="-4" cy="6" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+              <circle cx="-7" cy="-2" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+              <circle cx="0" cy="0" r="3.5" fill="#ffd23f"/>
+            </g>
+          </svg>
+
+          <h1 class="title-tasya">Tasya:</h1>
+          <span class="title-island">Island Survival</span>
+        </div>
+
+        <button type="button" id="btn-start" class="btn-glossy-amber">
+          <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
+            <polygon points="7,4 24,14 7,24" fill="#ffffff" stroke="#592802" stroke-width="2.2" stroke-linejoin="round"/>
+          </svg>
+          <span>Start</span>
+        </button>
+
+        <input type="checkbox" id="toggle-howto" />
+        <label for="toggle-howto" id="btn-howto" class="btn-wood-secondary" role="button" tabindex="0">
+          <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M4 7 C9 6, 14 7, 16 10 C18 7, 23 6, 28 7 V25 C23 24, 18 25, 16 27 C14 25, 9 24, 4 25 Z" fill="#ffffff" stroke="#2e1606" stroke-width="2" stroke-linejoin="round"/>
+            <line x1="16" y1="10" x2="16" y2="27" stroke="#2e1606" stroke-width="2"/>
+          </svg>
+          <span>How to Play</span>
+        </label>
+
+        <div class="howto-drawer wood-amber-panel">
+          <ul>
+            <li><strong>Explore &amp; Gather:</strong> Hold <strong>E</strong> near trees or branches to collect Wood, Coconut, Guava, and Mango.</li>
+            <li><strong>Stay Warm &amp; Fed:</strong> Add wood and fan the campfire to keep <strong>Warmth</strong> high; eat tropical fruit to restore <strong>Energy</strong>.</li>
+            <li><strong>Survive 3 Days:</strong> Build fences for shelter and hold out until rescue arrives on Day 3!</li>
+          </ul>
+        </div>
+
+        <p id="menu-best" class="menu-best-line">No score yet — be the first firekeeper!</p>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         3. PAUSE SCREEN
+         ====================================================================== -->
+    <section id="screen-pause" class="modal-screen" aria-label="Pause Screen">
+      <div class="modal-card" style="width: min(88vw, 340px);">
+        <div class="wooden-sign" style="padding: 14px 18px;">
+          <span class="nail tl"></span>
+          <span class="nail tr"></span>
+          <span class="nail bl"></span>
+          <span class="nail br"></span>
+
+          <svg class="foliage-top-decor" viewBox="0 0 360 72" aria-hidden="true">
+            <path d="M55 50 C38 22, 18 16, 2 24 C16 27, 30 34, 46 52 Z" fill="#328a17" stroke="#163d08" stroke-width="2"/>
+            <path d="M62 48 C54 18, 36 6, 16 8 C30 16, 42 28, 54 50 Z" fill="#63d12b" stroke="#1a4a0a" stroke-width="2"/>
+            <path d="M305 50 C322 22, 342 16, 358 24 C344 27, 330 34, 314 52 Z" fill="#328a17" stroke="#163d08" stroke-width="2"/>
+            <path d="M298 48 C306 18, 324 6, 344 8 C330 16, 318 28, 306 50 Z" fill="#63d12b" stroke="#1a4a0a" stroke-width="2"/>
+            <g transform="translate(308, 48)">
+              <circle cx="0" cy="-6" r="5.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.4"/>
+              <circle cx="6" cy="-2" r="5.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.4"/>
+              <circle cx="4" cy="5" r="5.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.4"/>
+              <circle cx="-4" cy="5" r="5.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.4"/>
+              <circle cx="-6" cy="-2" r="5.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.4"/>
+              <circle cx="0" cy="0" r="3" fill="#ffd23f"/>
+            </g>
+          </svg>
+
+          <h2 class="title-rescued" style="font-size: clamp(30px, 6vw, 40px);">Pause</h2>
+        </div>
+
+        <button type="button" id="btn-resume" class="btn-glossy-amber">
+          <svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true">
+            <polygon points="7,4 24,14 7,24" fill="#ffffff" stroke="#592802" stroke-width="2.2" stroke-linejoin="round"/>
+          </svg>
+          <span>Resume</span>
+        </button>
+
+        <button type="button" id="btn-restart-pause" class="btn-wood-secondary">
+          <svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true">
+            <path d="M22 14 A8 8 0 1 1 19.6 8.3" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+            <polygon points="21,4 23,10 17,9" fill="#ffffff"/>
+          </svg>
+          <span>Restart</span>
+        </button>
+
+        <button type="button" id="btn-menu-pause" class="btn-wood-secondary">
+          <span>Main Menu</span>
+        </button>
+
+        <button type="button" id="btn-mute" class="btn-wood-secondary">
+          <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M6 12 H11 L18 6 V26 L11 20 H6 Z" fill="#ffffff" stroke="#241104" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M22 11 C24.5 13.5, 24.5 18.5, 22 21" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M25.5 8 C29.5 12, 29.5 20, 25.5 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <span>Sound: <strong id="pause-sound-status" class="sound-status-on">ON</strong></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         4. WIN SCREEN ("Rescued!")
+         ====================================================================== -->
+    <section id="screen-win" class="modal-screen" aria-label="Victory Screen">
+      <div class="modal-card">
+        <!-- Golden Crown -->
+        <div class="win-crown-wrap" aria-hidden="true">
+          <svg width="96" height="58" viewBox="0 0 110 66">
+            <path d="M16 52 L10 20 L34 36 L55 12 L76 36 L100 20 L94 52 Z" fill="url(#crownGrad)" stroke="#4a2202" stroke-width="3" stroke-linejoin="round"/>
+            <rect x="16" y="49" width="78" height="10" rx="4" fill="#e68a00" stroke="#4a2202" stroke-width="2.5"/>
+            <circle cx="10" cy="17" r="4.5" fill="#ffe46b" stroke="#4a2202" stroke-width="2"/>
+            <circle cx="55" cy="9" r="5.5" fill="#ffe46b" stroke="#4a2202" stroke-width="2"/>
+            <circle cx="100" cy="17" r="4.5" fill="#ffe46b" stroke="#4a2202" stroke-width="2"/>
+            <circle cx="55" cy="39" r="4" fill="#ff4d6d"/>
+            <defs>
+              <linearGradient id="crownGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#fff078"/>
+                <stop offset="60%" stop-color="#f5a60a"/>
+                <stop offset="100%" stop-color="#c96b04"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <div class="wooden-sign">
+          <span class="nail tl"></span>
+          <span class="nail tr"></span>
+
+          <svg class="foliage-top-decor" viewBox="0 0 420 75" aria-hidden="true">
+            <path d="M58 52 C40 24, 18 16, 2 26 C18 28, 34 36, 50 54 Z" fill="#328a17" stroke="#163d08" stroke-width="2"/>
+            <path d="M66 50 C58 18, 38 6, 18 8 C34 16, 46 28, 58 52 Z" fill="#63d12b" stroke="#1a4a0a" stroke-width="2"/>
+            <path d="M362 52 C380 24, 402 16, 418 26 C402 28, 386 36, 370 54 Z" fill="#328a17" stroke="#163d08" stroke-width="2"/>
+            <path d="M354 50 C362 18, 382 6, 402 8 C386 16, 374 28, 362 52 Z" fill="#63d12b" stroke="#1a4a0a" stroke-width="2"/>
+          </svg>
+
+          <h2 class="title-rescued">Rescued!</h2>
+        </div>
+
+        <div class="stats-panel wood-amber-panel">
+          <p class="stat-row text-stroke-dark">Days Survived: <span id="win-days">3</span></p>
+          <p class="stat-row text-stroke-dark">Score: <span id="win-score">360</span></p>
+        </div>
+
+        <button type="button" id="btn-again-win" class="btn-glossy-amber">
+          <span>Continue</span>
+        </button>
+
+        <!-- Bottom Tropical Leaves & Hibiscus Wreath -->
+        <svg class="foliage-bottom-decor" viewBox="0 0 420 70" aria-hidden="true">
+          <path d="M60 15 C35 28, 18 45, 8 62 C25 54, 42 40, 66 22 Z" fill="#2d7a14" stroke="#163d08" stroke-width="2"/>
+          <path d="M360 15 C385 28, 402 45, 412 62 C395 54, 378 40, 354 22 Z" fill="#2d7a14" stroke="#163d08" stroke-width="2"/>
+          <g transform="translate(46, 26)">
+            <circle cx="0" cy="-7" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+            <circle cx="7" cy="-2" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+            <circle cx="4" cy="6" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+            <circle cx="-4" cy="6" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+            <circle cx="-7" cy="-2" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+            <circle cx="0" cy="0" r="3.5" fill="#ffd23f"/>
+          </g>
+          <g transform="translate(374, 26)">
+            <circle cx="0" cy="-7" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+            <circle cx="7" cy="-2" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+            <circle cx="4" cy="6" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+            <circle cx="-4" cy="6" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+            <circle cx="-7" cy="-2" r="6.5" fill="#ff6b9d" stroke="#59122b" stroke-width="1.5"/>
+            <circle cx="0" cy="0" r="3.5" fill="#ffd23f"/>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         5. LOSE SCREEN ("You Didn't Make It")
+         ====================================================================== -->
+    <section id="screen-lose" class="modal-screen" aria-label="Game Over Screen">
+      <div class="modal-card">
+        <div class="wooden-sign weathered-sign">
+          <span class="nail tl"></span>
+          <span class="nail tr"></span>
+          <span class="nail bl"></span>
+          <span class="nail br"></span>
+
+          <svg class="foliage-top-decor" viewBox="0 0 420 75" aria-hidden="true">
+            <path d="M58 52 C40 24, 18 16, 2 26 C18 28, 34 36, 50 54 Z" fill="#2d7a14" stroke="#163d08" stroke-width="2"/>
+            <path d="M362 52 C380 24, 402 16, 418 26 C402 28, 386 36, 370 54 Z" fill="#2d7a14" stroke="#163d08" stroke-width="2"/>
+          </svg>
+
+          <h2 class="title-lose">You Didn't<br/>Make It</h2>
+        </div>
+
+        <p id="lose-cause" class="lose-cause-line"></p>
+
+        <div class="stats-panel wood-amber-panel">
+          <p class="stat-row text-stroke-dark">Days Survived: <span id="lose-days">1</span></p>
+          <p class="stat-row text-stroke-dark">Score: <span id="lose-score">45</span></p>
+        </div>
+
+        <button type="button" id="btn-again-lose" class="btn-glossy-amber">
+          <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
+            <path d="M22 14 A8 8 0 1 1 19.6 8.3" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+            <polygon points="21,4 23,10 17,9" fill="#ffffff" stroke="#592802" stroke-width="1"/>
+          </svg>
+          <span>Retry</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+<!-- Tombol bahasa EN/ID — KECIL, pojok kanan atas (CSS #btn-lang di override).
+     Teksnya EN | ID, segmen aktif disorot; klik = ganti bahasa semua string UI.
+     Letak di luar .game-viewport supaya tetap di atas layar Start/Pause/Win/Lose. -->
+<button type="button" id="btn-lang" class="lang-toggle" aria-label="Language / Bahasa" title="English / Bahasa Indonesia"><span class="lang-seg active" data-lang="en">EN</span><span class="lang-sep" aria-hidden="true">|</span><span class="lang-seg" data-lang="id">ID</span></button>
+<!-- Kontrol sentuh Android — HANYA tampil kalau body.is-touch (CSS). Kanan bawah,
+     di atas action bar: 3 tombol besar (Gather / Eat / Add Wood) buat jempol.
+     Joystick kiri bawah = #joy-base (tetap, CSS body.is-touch). Drag di layar
+     buat muter kamera sudah ada di input.js (pointer kanan). -->
+<div id="touch-actions" aria-label="Touch Actions">
+  <button type="button" id="btn-touch-gather" class="touch-action-btn">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="14.5" y="10" width="3.5" height="18" rx="1.5" transform="rotate(35 16 19)" fill="#d48942" stroke="#361804" stroke-width="1.6"/>
+      <path d="M15 6 L25 13 L21 18 L12 10 Z" fill="#ffd60a" stroke="#361804" stroke-width="1.8" stroke-linejoin="round"/>
+    </svg>
+    <span class="touch-action-label">Gather</span>
+  </button>
+  <button type="button" id="btn-touch-eat" class="touch-action-btn">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="16" cy="17" r="11" fill="#7a4422" stroke="#2d1506" stroke-width="2"/>
+      <path d="M7 13 C10 8, 22 8, 25 13 C22 17, 10 17, 7 13 Z" fill="#ffffff"/>
+      <ellipse cx="16" cy="12.5" rx="6" ry="2.5" fill="#d9cbb8"/>
+    </svg>
+    <span class="touch-action-label">Eat</span>
+  </button>
+  <button type="button" id="btn-touch-stoke" class="touch-action-btn">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M5 21 L14 14 L21 18 L12 25 Z" fill="#c97a38" stroke="#361804" stroke-width="1.6"/>
+      <circle cx="8.5" cy="23" r="3" fill="#f3c68f" stroke="#361804" stroke-width="1.5"/>
+      <path d="M14 22 L23 15 L29 19 L20 26 Z" fill="#b56728" stroke="#361804" stroke-width="1.6"/>
+      <circle cx="17" cy="24" r="3" fill="#f3c68f" stroke="#361804" stroke-width="1.5"/>
+    </svg>
+    <span class="touch-action-label">Add Wood</span>
+  </button>
+</div>
+<div id="joy-base" class="joy-base"><div id="joy-knob" class="joy-knob"></div></div>
+
+<!-- Kode karakter user (DIKUNCI, jangan diubah isinya), urutan penting:
+     nara-studio-code.js dulu (versi Nara), ditangkap ke window.__naraRibbon,
+     baru character-tasya-standalone.js + nara-baru.js. character-nara-user.js
+     (Nara LAMA) TIDAK dimuat lagi. Caca baru ditangkap ke window.__cacaBaruCreate. -->
+<script src="src/character-chibi-user.js"></script>
+<script src="src/caca-baru/character-caca-baru.js"></script>
+<script>window.__cacaBaruCreate = window.createChibiCharacter;</script>
+<script src="src/nara-studio-code.js"></script>
+<script>window.__naraRibbon = window.createLenticularHairRibbon;</script>
+<script src="src/nara-v3d-head.js"></script>
+<script src="src/tasya-user/character-tasya-standalone.js"></script>
+<script src="src/nara-baru/nara-baru.js"></script>
+<script src="src/tasya-user/character-tasya-user.js"></script>
+<script src="src/characters-hybrid.js"></script>
+<script src="src/characters-caca-baru.js"></script>
+
+<script type="module">
+import { bootGame } from './src/main.js';
+window.__game = bootGame();
+</script>
+<script>
+// Skor live di HUD kanan atas — dibaca dari debug API game (tanpa ubah main.js).
+(function () {
+  var last = null;
+  function tick() {
+    try {
+      var g = window.__game;
+      if (g && g.debug && typeof g.debug.getState === 'function') {
+        var s = g.debug.getState().score;
+        if (s !== last) {
+          last = s;
+          var el = document.getElementById('res-score');
+          if (el) el.textContent = String(s);
+        }
+      }
+    } catch (e) { /* game belum boot — coba lagi */ }
+  }
+  setInterval(tick, 500);
+})();
+</script>
+</body>
+</html>

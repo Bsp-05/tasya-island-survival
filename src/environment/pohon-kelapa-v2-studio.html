@@ -1,0 +1,1675 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Lush Coconut Palm &amp; Swaying Grass Studio (Three.js)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0c1914;
+      color: #f1f5f9;
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Dark Glassmorphism Panels */
+    .glass-panel {
+      background: rgba(10, 18, 15, 0.80);
+      border: 1px solid rgba(163, 230, 53, 0.18);
+      backdrop-filter: blur(10px);
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Top HUD Bar */
+    #hud-top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 10;
+      flex-wrap: wrap;
+    }
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 11px;
+      pointer-events: auto;
+      flex-wrap: wrap;
+    }
+    .brand-tag {
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: #bef264;
+      padding-right: 6px;
+      border-right: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    /* Buttons */
+    button {
+      background: rgba(24, 38, 32, 0.92);
+      color: #ecfdf5;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 9px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover {
+      background: rgba(38, 60, 50, 0.96);
+      border-color: rgba(190, 242, 100, 0.4);
+    }
+    button:active {
+      transform: scale(0.96);
+    }
+    button.active {
+      background: linear-gradient(135deg, #4d7c0f, #65a30d);
+      border-color: #d9f99d;
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(132, 204, 22, 0.35);
+    }
+    button.emerald-btn {
+      background: linear-gradient(135deg, #059669, #10b981);
+      border-color: #6ee7b7;
+      color: #ffffff;
+    }
+    button.emerald-btn:hover {
+      background: linear-gradient(135deg, #10b981, #34d399);
+    }
+    button.amber-btn {
+      background: linear-gradient(135deg, #b45309, #d97706);
+      border-color: #fde68a;
+      color: #ffffff;
+    }
+
+    /* Left Sliders Control Card */
+    #controls-card {
+      position: absolute;
+      top: 68px;
+      left: 14px;
+      width: 288px;
+      padding: 13px 15px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .card-heading {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #a3e635;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .slider-row {
+      display: grid;
+      grid-template-columns: 104px 1fr 46px;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #e2e8f0;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #84cc16;
+      cursor: pointer;
+    }
+    .val-badge {
+      text-align: right;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #bef264;
+      font-variant-numeric: tabular-nums;
+    }
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .preset-row button {
+      padding: 6px 6px;
+      font-size: 11.5px;
+      text-align: center;
+    }
+
+    /* Bottom Legend & Quick Export Bar */
+    #hud-bottom {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      pointer-events: none;
+      z-index: 10;
+      flex-wrap: wrap;
+    }
+    #stats-pill {
+      padding: 9px 14px;
+      font-size: 12px;
+      color: #d9f99d;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    #nav-hint {
+      padding: 9px 13px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      pointer-events: auto;
+    }
+
+    /* Code Viewer & Export Drawer */
+    #code-drawer {
+      position: absolute;
+      top: 68px;
+      right: 14px;
+      bottom: 66px;
+      width: min(520px, calc(100vw - 28px));
+      display: none;
+      flex-direction: column;
+      padding: 14px;
+      z-index: 25;
+      gap: 10px;
+    }
+    #code-drawer.open {
+      display: flex;
+    }
+    .drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .drawer-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #bef264;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .drawer-actions {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    #code-textarea {
+      flex: 1;
+      width: 100%;
+      background: rgba(6, 11, 9, 0.95);
+      color: #bbf7d0;
+      border: 1px solid rgba(163, 230, 53, 0.24);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 11.5px;
+      line-height: 1.48;
+      resize: none;
+      outline: none;
+      user-select: text;
+    }
+
+    /* Toast Notification */
+    #toast-box {
+      position: absolute;
+      top: 68px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 40;
+    }
+    .toast-item {
+      background: rgba(10, 20, 15, 0.94);
+      border: 1px solid rgba(163, 230, 53, 0.55);
+      color: #ecfccb;
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      animation: toastAnim 2.2s forwards;
+    }
+    @keyframes toastAnim {
+      0%   { opacity: 0; transform: translateY(8px); }
+      14%  { opacity: 1; transform: translateY(0); }
+      82%  { opacity: 1; }
+      100% { opacity: 0; transform: translateY(-10px); }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- TOP BAR -->
+    <div id="hud-top">
+      <div class="glass-panel hud-group">
+        <span class="brand-tag">KELAPA &amp; RUMPUT 3D</span>
+        <button class="cam-btn active" data-cam="grove">1. Wide Grove</button>
+        <button class="cam-btn" data-cam="canopy">2. Canopy Upward</button>
+        <button class="cam-btn" data-cam="grass">3. Grass Macro</button>
+      </div>
+
+      <div class="glass-panel hud-group">
+        <button class="time-btn" data-time="noon">Tropical Noon</button>
+        <button class="time-btn active" data-time="golden">Golden Hour</button>
+        <button class="time-btn" data-time="sunset">Sunset</button>
+      </div>
+
+      <div class="glass-panel hud-group">
+        <button id="btn-copy-js" class="emerald-btn">Copy Coconut &amp; Grass JS</button>
+        <button id="btn-toggle-code">View / Copy JS Code</button>
+        <button id="btn-photo" class="amber-btn" title="Shortcut: P">Foto &lt;256KB [P]</button>
+      </div>
+    </div>
+
+    <!-- LEFT ENVIRONMENT & VEGETATION SLIDERS -->
+    <div id="controls-card" class="glass-panel">
+      <div class="card-heading">
+        <span>Angin &amp; Kepadatan Vegetasi</span>
+        <span id="fps-tag" style="color:#6ee7b7;">60 FPS</span>
+      </div>
+
+      <div class="slider-row">
+        <span>Wind Speed</span>
+        <input id="sl-wind" type="range" min="0.1" max="3.0" step="0.05" value="1.15" />
+        <span id="val-wind" class="val-badge">1.15</span>
+      </div>
+
+      <div class="slider-row">
+        <span>Gust Intensity</span>
+        <input id="sl-gust" type="range" min="0.0" max="2.5" step="0.05" value="1.00" />
+        <span id="val-gust" class="val-badge">1.00</span>
+      </div>
+
+      <div class="slider-row">
+        <span>Palm Count</span>
+        <input id="sl-palms" type="range" min="1" max="9" step="1" value="5" />
+        <span id="val-palms" class="val-badge">5</span>
+      </div>
+
+      <div class="slider-row">
+        <span>Grass Density</span>
+        <input id="sl-grass" type="range" min="10000" max="55000" step="2500" value="36000" />
+        <span id="val-grass" class="val-badge">36.0k</span>
+      </div>
+
+      <div class="card-heading" style="margin-top:4px;">
+        <span>Quick Camera View</span>
+      </div>
+      <div class="preset-row">
+        <button class="cam-btn active" data-cam="grove">Grove</button>
+        <button class="cam-btn" data-cam="canopy">Canopy</button>
+        <button class="cam-btn" data-cam="grass">Rumput</button>
+      </div>
+    </div>
+
+    <!-- CODE VIEWER & OFFLINE EXPORT DRAWER -->
+    <div id="code-drawer" class="glass-panel">
+      <div class="drawer-header">
+        <span class="drawer-title">Modular Three.js Vegetation Code</span>
+        <div class="drawer-actions">
+          <button id="btn-copy-drawer" class="emerald-btn">Copy JS</button>
+          <button id="btn-download-offline" class="amber-btn">Download Offline HTML (./three.min.js)</button>
+          <button id="btn-close-drawer">Tutup</button>
+        </div>
+      </div>
+      <textarea id="code-textarea" readonly spellcheck="false"></textarea>
+    </div>
+
+    <!-- TOAST NOTIFICATIONS -->
+    <div id="toast-box"></div>
+
+    <!-- BOTTOM STATUS & CONTROLS HINT -->
+    <div id="hud-bottom">
+      <div id="stats-pill" class="glass-panel">
+        <span id="stat-palms">5 Pohon Kelapa (26 Pelepah / Pohon)</span>
+        <span>&bull;</span>
+        <span id="stat-grass">36.000 Helai Rumput</span>
+      </div>
+      <div id="nav-hint" class="glass-panel">
+        <strong>Left Drag</strong>: Orbit &bull; <strong>Right Drag</strong>: Pan &bull; <strong>Scroll</strong>: Zoom &bull; <strong>WASD / Panah</strong>: Gerak Kamera &bull; <strong>1-3</strong>: Preset Kamera
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js r128/r169 compatible UMD build for live preview; Offline Download swaps to ./three.min.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+  (function () {
+    'use strict';
+
+    if (typeof THREE === 'undefined') {
+      document.body.innerHTML = '<div style="padding:32px;color:#fff;font-family:sans-serif;"><h2>Three.js tidak ditemukan.</h2><p>Letakkan file <b>three.min.js</b> di folder lokal untuk menjalankan scene 3D ini secara offline.</p></div>';
+      return;
+    }
+
+    // =========================================================================
+    // 1. PROCEDURAL CANVAS 2D TEXTURES (Coconut Bark Rings & Meadow Ground)
+    // =========================================================================
+    function createCoconutBarkTextures() {
+      const width = 512;
+      const height = 1024;
+
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = width;
+      colorCanvas.height = height;
+      const ctx = colorCanvas.getContext('2d');
+
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = width;
+      bumpCanvas.height = height;
+      const bCtx = bumpCanvas.getContext('2d');
+
+      // Base warm tropical coconut wood tone (#5a4434 to #7a614e)
+      const baseGrad = ctx.createLinearGradient(0, 0, width, 0);
+      baseGrad.addColorStop(0.0, '#5a4434');
+      baseGrad.addColorStop(0.35, '#765d4a');
+      baseGrad.addColorStop(0.68, '#69513f');
+      baseGrad.addColorStop(1.0, '#5a4434');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      bCtx.fillStyle = '#808080';
+      bCtx.fillRect(0, 0, width, height);
+
+      // Vertical fibrous bark striations
+      for (let i = 0; i < 2200; i++) {
+        const x = Math.random() * width;
+        const y = Math.random() * height;
+        const len = 14 + Math.random() * 48;
+        const dark = Math.random() < 0.55;
+        ctx.strokeStyle = dark ? 'rgba(54, 39, 28, 0.24)' : 'rgba(148, 122, 98, 0.18)';
+        ctx.lineWidth = 0.8 + Math.random() * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + (Math.random() - 0.5) * 3, y + len);
+        ctx.stroke();
+
+        bCtx.strokeStyle = dark ? 'rgba(65, 65, 65, 0.28)' : 'rgba(195, 195, 195, 0.24)';
+        bCtx.lineWidth = 1.0;
+        bCtx.beginPath();
+        bCtx.moveTo(x, y);
+        bCtx.lineTo(x, y + len);
+        bCtx.stroke();
+      }
+
+      // Authentic horizontal/crescent coconut leaf-scar rings
+      const ringSpacing = 32;
+      for (let y = 16; y < height; y += ringSpacing) {
+        const jitterY = (Math.random() - 0.5) * 4;
+        const waveAmp = 4 + Math.random() * 4;
+        const phase = Math.random() * Math.PI * 2;
+
+        // Dark recessed scar groove
+        ctx.strokeStyle = 'rgba(42, 29, 20, 0.62)';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        for (let x = 0; x <= width; x += 16) {
+          const py = y + jitterY + Math.sin((x / width) * Math.PI * 2 + phase) * waveAmp;
+          if (x === 0) ctx.moveTo(x, py);
+          else ctx.lineTo(x, py);
+        }
+        ctx.stroke();
+
+        // Lighter weathered ridge just below each scar
+        ctx.strokeStyle = 'rgba(156, 130, 106, 0.42)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let x = 0; x <= width; x += 16) {
+          const py = y + jitterY + 4.5 + Math.sin((x / width) * Math.PI * 2 + phase) * waveAmp;
+          if (x === 0) ctx.moveTo(x, py);
+          else ctx.lineTo(x, py);
+        }
+        ctx.stroke();
+
+        // Matching bump groove + ridge
+        bCtx.strokeStyle = 'rgba(28, 28, 28, 0.78)';
+        bCtx.lineWidth = 4.5;
+        bCtx.beginPath();
+        for (let x = 0; x <= width; x += 16) {
+          const py = y + jitterY + Math.sin((x / width) * Math.PI * 2 + phase) * waveAmp;
+          if (x === 0) bCtx.moveTo(x, py);
+          else bCtx.lineTo(x, py);
+        }
+        bCtx.stroke();
+
+        bCtx.strokeStyle = 'rgba(225, 225, 225, 0.55)';
+        bCtx.lineWidth = 2.5;
+        bCtx.beginPath();
+        for (let x = 0; x <= width; x += 16) {
+          const py = y + jitterY + 4.5 + Math.sin((x / width) * Math.PI * 2 + phase) * waveAmp;
+          if (x === 0) bCtx.moveTo(x, py);
+          else bCtx.lineTo(x, py);
+        }
+        bCtx.stroke();
+      }
+
+      const map = new THREE.CanvasTexture(colorCanvas);
+      map.wrapS = THREE.RepeatWrapping;
+      map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(1, 4.5);
+      map.needsUpdate = true;
+
+      const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+      bumpMap.wrapS = THREE.RepeatWrapping;
+      bumpMap.wrapT = THREE.RepeatWrapping;
+      bumpMap.repeat.set(1, 4.5);
+      bumpMap.needsUpdate = true;
+
+      return { map, bumpMap };
+    }
+
+    function createMeadowGroundTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#223d16';
+      ctx.fillRect(0, 0, 512, 512);
+
+      const tones = ['#182d10', '#294a1b', '#345c22', '#2f451d', '#3e4a23'];
+      for (let i = 0; i < 6500; i++) {
+        ctx.fillStyle = tones[i % tones.length];
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const r = 1.5 + Math.random() * 4.5;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(14, 14);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // =========================================================================
+    // 2. REALISTIC LUSH COCONUT PALM GENERATOR (buildRealisticCoconutPalm)
+    // =========================================================================
+    const sharedBarkTextures = createCoconutBarkTextures();
+    const sharedBarkMaterial = new THREE.MeshStandardMaterial({
+      map: sharedBarkTextures.map,
+      bumpMap: sharedBarkTextures.bumpMap,
+      bumpScale: 0.045,
+      roughness: 0.88,
+      metalness: 0.02
+    });
+
+    const sharedFrondMaterial = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.56,
+      metalness: 0.04,
+      side: THREE.DoubleSide
+    });
+
+    // Build curved tapered trunk BufferGeometry along a 3D CatmullRomCurve3
+    function createCurvedTrunkGeometry(curve, tubularSegments = 34, radialSegments = 16, rBase = 0.29, rTop = 0.15) {
+      const frames = curve.computeFrenetFrames(tubularSegments, false);
+      const positions = [];
+      const normals = [];
+      const uvs = [];
+      const indices = [];
+
+      const P = new THREE.Vector3();
+      const N = new THREE.Vector3();
+      const B = new THREE.Vector3();
+      const normal = new THREE.Vector3();
+      const vertex = new THREE.Vector3();
+
+      for (let i = 0; i <= tubularSegments; i++) {
+        const u = i / tubularSegments;
+        curve.getPointAt(u, P);
+        N.copy(frames.normals[i]);
+        B.copy(frames.binormals[i]);
+
+        // Root flare near ground + smooth organic taper upward
+        const rootFlare = Math.pow(Math.max(0, 1 - u * 5.5), 2.0) * 0.14;
+        const radius = THREE.MathUtils.lerp(rBase, rTop, Math.pow(u, 0.85)) + rootFlare;
+
+        for (let j = 0; j <= radialSegments; j++) {
+          const v = j / radialSegments;
+          const theta = v * Math.PI * 2;
+          const sin = Math.sin(theta);
+          const cos = -Math.cos(theta);
+
+          normal.x = cos * N.x + sin * B.x;
+          normal.y = cos * N.y + sin * B.y;
+          normal.z = cos * N.z + sin * B.z;
+          normal.normalize();
+
+          vertex.x = P.x + radius * normal.x;
+          vertex.y = P.y + radius * normal.y;
+          vertex.z = P.z + radius * normal.z;
+
+          positions.push(vertex.x, vertex.y, vertex.z);
+          normals.push(normal.x, normal.y, normal.z);
+          uvs.push(v, u);
+        }
+      }
+
+      for (let j = 1; j <= tubularSegments; j++) {
+        for (let i = 1; i <= radialSegments; i++) {
+          const a = (radialSegments + 1) * (j - 1) + (i - 1);
+          const b = (radialSegments + 1) * j + (i - 1);
+          const c = (radialSegments + 1) * j + i;
+          const d = (radialSegments + 1) * (j - 1) + i;
+          indices.push(a, b, d);
+          indices.push(b, c, d);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setIndex(indices);
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      return geo;
+    }
+
+    // Build a single feathery pinnate coconut frond geometry with 54 pairs of V-folded leaflets
+    const frondGeometryCache = {};
+    function getPinnateFrondGeometry(tierIndex) {
+      if (frondGeometryCache[tierIndex]) return frondGeometryCache[tierIndex];
+
+      // Tier configurations: 0 = Inner upright young, 1 = Mid wide arching, 2 = Lower mature drooping
+      const specs = [
+        { length: 2.35, archHeight: 1.05, tipDrop: 0.25, leafletPairs: 48, maxLeafletLen: 0.48, baseHex: '#65a30d', midHex: '#84cc16', tipHex: '#bef264' },
+        { length: 3.35, archHeight: 0.78, tipDrop: -0.78, leafletPairs: 56, maxLeafletLen: 0.68, baseHex: '#3f6212', midHex: '#4d9434', tipHex: '#86c446' },
+        { length: 3.60, archHeight: 0.36, tipDrop: -1.48, leafletPairs: 58, maxLeafletLen: 0.72, baseHex: '#254d1b', midHex: '#367526', tipHex: '#789e35' }
+      ][tierIndex];
+
+      const positions = [];
+      const colors = [];
+      const indices = [];
+
+      const cBase = new THREE.Color(specs.baseHex);
+      const cMid = new THREE.Color(specs.midHex);
+      const cTip = new THREE.Color(specs.tipHex);
+      const tmpColor = new THREE.Color();
+
+      // Frond spine curve along +Z (outward from crown) and Y (arch & gravity droop)
+      const spineCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, specs.archHeight * 0.75, specs.length * 0.32),
+        new THREE.Vector3(0, specs.archHeight * 0.45 + specs.tipDrop * 0.35, specs.length * 0.68),
+        new THREE.Vector3(0, specs.tipDrop, specs.length)
+      ]);
+
+      // 1. Central Tapered Rachis (Midrib Stem)
+      const rachisSegs = 16;
+      for (let i = 0; i <= rachisSegs; i++) {
+        const t = i / rachisSegs;
+        const pt = spineCurve.getPointAt(t);
+        const w = THREE.MathUtils.lerp(0.036, 0.004, t);
+        const h = THREE.MathUtils.lerp(0.028, 0.003, t);
+
+        tmpColor.copy(cBase).lerp(cMid, Math.min(1, t * 1.4));
+        const baseIdx = positions.length / 3;
+
+        // Triangular cross-section (top ridge, bottom-left, bottom-right)
+        positions.push(pt.x, pt.y + h, pt.z);
+        colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+
+        positions.push(pt.x - w, pt.y - h * 0.6, pt.z);
+        colors.push(tmpColor.r * 0.85, tmpColor.g * 0.85, tmpColor.b * 0.85);
+
+        positions.push(pt.x + w, pt.y - h * 0.6, pt.z);
+        colors.push(tmpColor.r * 0.85, tmpColor.g * 0.85, tmpColor.b * 0.85);
+
+        if (i < rachisSegs) {
+          const next = baseIdx + 3;
+          indices.push(baseIdx, next, baseIdx + 1);
+          indices.push(baseIdx + 1, next, next + 1);
+          indices.push(baseIdx, baseIdx + 2, next);
+          indices.push(baseIdx + 2, next + 2, next);
+          indices.push(baseIdx + 1, baseIdx + 2, next + 1);
+          indices.push(baseIdx + 2, next + 2, next + 1);
+        }
+      }
+
+      // 2. Pinnate V-Folded Lanceolate Leaflets along both sides of the rachis
+      const upVec = new THREE.Vector3(0, 1, 0);
+      const tangent = new THREE.Vector3();
+      const sideVec = new THREE.Vector3();
+
+      for (let p = 0; p < specs.leafletPairs; p++) {
+        // Start leaflets after short petiole base (t from 0.11 to 0.99)
+        const u = 0.11 + (p / (specs.leafletPairs - 1)) * 0.88;
+        const origin = spineCurve.getPointAt(u);
+        spineCurve.getTangentAt(u, tangent).normalize();
+        sideVec.crossVectors(upVec, tangent).normalize();
+
+        // Envelope: short near petiole, longest in middle, tapering smoothly to frond tip
+        const envelope = Math.sin(Math.pow((u - 0.08) / 0.92, 0.78) * Math.PI);
+        const leafletLen = specs.maxLeafletLen * (0.22 + 0.82 * Math.max(0.05, envelope));
+        const halfWidth = 0.017 * (0.45 + 0.55 * envelope);
+
+        // Deterministic organic jitter per leaflet
+        const jitter = Math.sin(p * 12.9898) * 0.06;
+
+        [-1, 1].forEach(side => {
+          const dir = new THREE.Vector3()
+            .addScaledVector(sideVec, side * (0.76 + jitter * 0.25))
+            .addScaledVector(tangent, 0.52)
+            .add(new THREE.Vector3(0, 0.18 - u * 0.22, 0))
+            .normalize();
+
+          // 3 segments along the leaflet length for graceful downward gravity droop
+          const segFracs = [0.0, 0.42, 0.76, 1.0];
+          const widthFracs = [0.65, 1.0, 0.62, 0.0];
+          const droopFracs = [0.0, -0.02, -0.09, -0.22 - u * 0.12];
+
+          const startVertIdx = positions.length / 3;
+
+          for (let s = 0; s < segFracs.length; s++) {
+            const frac = segFracs[s];
+            const dist = leafletLen * frac;
+            const w = halfWidth * widthFracs[s];
+            const droopY = droopFracs[s] * (0.65 + 0.45 * envelope);
+
+            const cx = origin.x + dir.x * dist;
+            const cy = origin.y + dir.y * dist + droopY;
+            const cz = origin.z + dir.z * dist;
+
+            // Color gradient from dark base -> lush mid-blade -> sunlit tip
+            if (frac < 0.5) {
+              tmpColor.copy(cBase).lerp(cMid, frac * 2.0);
+            } else {
+              tmpColor.copy(cMid).lerp(cTip, (frac - 0.5) * 2.0);
+            }
+
+            if (s === segFracs.length - 1) {
+              // Single sharp tip vertex
+              positions.push(cx, cy, cz);
+              colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+            } else {
+              // V-folded ridge center + left/right blade edges
+              const vFoldHeight = w * 0.38;
+              positions.push(cx, cy + vFoldHeight, cz);
+              colors.push(tmpColor.r * 1.06, tmpColor.g * 1.06, tmpColor.b * 1.04);
+
+              positions.push(cx - tangent.x * w, cy - vFoldHeight * 0.3, cz - tangent.z * w);
+              colors.push(tmpColor.r * 0.92, tmpColor.g * 0.94, tmpColor.b * 0.90);
+
+              positions.push(cx + tangent.x * w, cy - vFoldHeight * 0.3, cz + tangent.z * w);
+              colors.push(tmpColor.r * 0.92, tmpColor.g * 0.94, tmpColor.b * 0.90);
+            }
+          }
+
+          // Connect segment quads (0->1 and 1->2)
+          for (let s = 0; s < 2; s++) {
+            const r0 = startVertIdx + s * 3;
+            const r1 = startVertIdx + (s + 1) * 3;
+            indices.push(r0, r1, r0 + 1);
+            indices.push(r0 + 1, r1, r1 + 1);
+            indices.push(r0, r0 + 2, r1);
+            indices.push(r0 + 2, r1 + 2, r1);
+          }
+          // Connect final triangle to single sharp tip vertex
+          const lastRow = startVertIdx + 6;
+          const tipVert = startVertIdx + 9;
+          indices.push(lastRow, tipVert, lastRow + 1);
+          indices.push(lastRow, lastRow + 2, tipVert);
+        });
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setIndex(indices);
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+
+      frondGeometryCache[tierIndex] = geo;
+      return geo;
+    }
+
+    function buildRealisticCoconutPalm(options = {}) {
+      const height = options.height || 6.8;
+      const leanX = options.leanX !== undefined ? options.leanX : 0.85;
+      const leanZ = options.leanZ !== undefined ? options.leanZ : 0.35;
+      const frondCount = options.frondCount || 26;
+      const seed = options.seed || 1.0;
+
+      const palmGroup = new THREE.Group();
+      palmGroup.name = 'RealisticCoconutPalm';
+
+      // 1. Curved Organically Leaning Trunk
+      const trunkCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(leanX * 0.22, height * 0.32, leanZ * 0.22),
+        new THREE.Vector3(leanX * 0.68, height * 0.68, leanZ * 0.68),
+        new THREE.Vector3(leanX, height, leanZ)
+      ]);
+
+      const trunkGeo = createCurvedTrunkGeometry(trunkCurve, 34, 16, 0.28, 0.145);
+      const trunkMesh = new THREE.Mesh(trunkGeo, sharedBarkMaterial);
+      trunkMesh.castShadow = true;
+      trunkMesh.receiveShadow = true;
+      palmGroup.add(trunkMesh);
+
+      // 2. Crown Pivot Group at Top of Trunk (sways hierarchically with wind)
+      const apexPoint = trunkCurve.getPointAt(1.0);
+      const apexTangent = trunkCurve.getTangentAt(1.0).normalize();
+      const crownPivot = new THREE.Group();
+      crownPivot.position.copy(apexPoint);
+      crownPivot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), apexTangent);
+      palmGroup.add(crownPivot);
+
+      // Fibrous Crownshaft Sheath
+      const sheathMat = new THREE.MeshStandardMaterial({
+        color: '#4a5d23',
+        roughness: 0.78
+      });
+      const sheathMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.48, 14), sheathMat);
+      sheathMesh.position.y = 0.08;
+      sheathMesh.castShadow = true;
+      crownPivot.add(sheathMesh);
+
+      // 3. Cluster of 7 Realistic Green & Brown Coconuts nestled under the fronds
+      const greenNutMat = new THREE.MeshStandardMaterial({ color: '#4d7c0f', roughness: 0.38, metalness: 0.05 });
+      const brownNutMat = new THREE.MeshStandardMaterial({ color: '#6b4423', roughness: 0.72, metalness: 0.02 });
+      const nutGeo = new THREE.SphereGeometry(0.135, 14, 12);
+      nutGeo.scale(0.92, 1.18, 0.92);
+
+      for (let c = 0; c < 7; c++) {
+        const cAng = (c / 7) * Math.PI * 2 + seed;
+        const ringRad = c < 4 ? 0.19 : 0.23;
+        const nutY = c < 4 ? -0.02 : -0.14;
+        const nut = new THREE.Mesh(nutGeo, c % 2 === 0 ? greenNutMat : brownNutMat);
+        nut.position.set(Math.cos(cAng) * ringRad, nutY, Math.sin(cAng) * ringRad);
+        nut.rotation.set(Math.sin(cAng) * 0.35, cAng, -Math.cos(cAng) * 0.35);
+        nut.castShadow = true;
+        crownPivot.add(nut);
+      }
+
+      // 4. Multi-Tiered Lush Canopy (24-28 Arched Pinnate Fronds in 3 Tiers)
+      const fronds = [];
+      const goldenAngle = 2.39996323; // 137.508 degrees botanical phyllotaxis
+
+      for (let i = 0; i < frondCount; i++) {
+        const frac = i / frondCount;
+        // Tier 0 (inner 24%), Tier 1 (mid 40%), Tier 2 (lower mature 36%)
+        const tierIndex = frac < 0.24 ? 0 : (frac < 0.64 ? 1 : 2);
+        const frondGeo = getPinnateFrondGeometry(tierIndex);
+        const frondMesh = new THREE.Mesh(frondGeo, sharedFrondMaterial);
+
+        const yaw = i * goldenAngle + seed * 1.7;
+        const basePitch = tierIndex === 0
+          ? -0.45 - (i % 3) * 0.08
+          : (tierIndex === 1 ? -0.06 + (i % 3) * 0.06 : 0.24 + (i % 3) * 0.07);
+        const baseRoll = Math.sin(i * 3.1 + seed) * 0.18;
+
+        const frondHolder = new THREE.Group();
+        frondHolder.position.y = 0.18 - tierIndex * 0.07;
+        frondHolder.rotation.y = yaw;
+
+        frondMesh.rotation.x = basePitch;
+        frondMesh.rotation.z = baseRoll;
+        const scaleVar = 0.92 + ((i * 7) % 5) * 0.04;
+        frondMesh.scale.setScalar(scaleVar);
+        frondMesh.castShadow = true;
+        frondMesh.receiveShadow = true;
+
+        frondHolder.add(frondMesh);
+        crownPivot.add(frondHolder);
+
+        fronds.push({
+          mesh: frondMesh,
+          basePitch,
+          baseRoll,
+          tierIndex,
+          phase: i * 0.85 + seed
+        });
+      }
+
+      palmGroup.userData = {
+        crownPivot,
+        baseCrownQuat: crownPivot.quaternion.clone(),
+        fronds,
+        phase: seed * 2.3,
+        height
+      };
+
+      return palmGroup;
+    }
+
+    // =========================================================================
+    // 3. DENSE ANIMATED SWAYING GRASS MEADOW (buildDenseGrassField)
+    // =========================================================================
+    function createCurvedGrassBladeGeometry() {
+      // 4 height segments (9 vertices, 7 triangles) with natural curve and central crease
+      const segs = 4;
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const halfW = 0.036 * (1.0 - Math.pow(t, 1.35));
+        const y = t;
+        const curveZ = Math.pow(t, 2.1) * 0.22;
+
+        if (i === segs) {
+          // Sharp tip vertex
+          positions.push(0, y, curveZ);
+          uvs.push(0.5, t);
+        } else {
+          positions.push(-halfW, y, curveZ);
+          uvs.push(0.0, t);
+
+          positions.push(halfW, y, curveZ + 0.008 * (1 - t));
+          uvs.push(1.0, t);
+        }
+      }
+
+      for (let i = 0; i < segs - 1; i++) {
+        const r0 = i * 2;
+        const r1 = (i + 1) * 2;
+        indices.push(r0, r1, r0 + 1);
+        indices.push(r0 + 1, r1, r1 + 1);
+      }
+      const lastPair = (segs - 1) * 2;
+      const tipIdx = segs * 2;
+      indices.push(lastPair, tipIdx, lastPair + 1);
+
+      const geo = new THREE.BufferGeometry();
+      geo.setIndex(indices);
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // Undulating ground height function shared between terrain mesh, palms, and grass
+    function getMeadowHeight(x, z) {
+      return (
+        Math.sin(x * 0.14) * Math.cos(z * 0.14) * 0.42 +
+        Math.sin(x * 0.31 + z * 0.24) * 0.16
+      );
+    }
+
+    function buildDenseGrassField(bladeCount = 36000, radius = 21.5, palmAnchors = []) {
+      const bladeGeo = createCurvedGrassBladeGeometry();
+
+      // Custom attributes for per-blade height & wind phase
+      const heights = new Float32Array(bladeCount);
+      const phases = new Float32Array(bladeCount);
+
+      const windUniforms = {
+        uTime: { value: 0 },
+        uWindSpeed: { value: 1.15 },
+        uGustStrength: { value: 1.00 }
+      };
+
+      const grassMat = new THREE.MeshStandardMaterial({
+        roughness: 0.62,
+        metalness: 0.02,
+        side: THREE.DoubleSide
+      });
+
+      // Inject GPU Vertex Shader Rolling Wind Waves & Root-to-Tip Color Gradient
+      grassMat.onBeforeCompile = function (shader) {
+        shader.uniforms.uTime = windUniforms.uTime;
+        shader.uniforms.uWindSpeed = windUniforms.uWindSpeed;
+        shader.uniforms.uGustStrength = windUniforms.uGustStrength;
+
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            uniform float uTime;
+            uniform float uWindSpeed;
+            uniform float uGustStrength;
+            attribute float aBladeHeight;
+            attribute float aPhase;
+            varying float vHeightFrac;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vHeightFrac = clamp(position.y, 0.0, 1.0);
+            transformed.y *= aBladeHeight;
+
+            #ifdef USE_INSTANCING
+              vec3 instWorld = instanceMatrix[3].xyz;
+            #else
+              vec3 instWorld = vec3(0.0);
+            #endif
+
+            float t = uTime * uWindSpeed;
+            // Traveling macro & meso wind waves across the meadow
+            float wave1 = sin(instWorld.x * 0.26 + instWorld.z * 0.19 - t * 2.4);
+            float wave2 = cos(instWorld.x * 0.58 - instWorld.z * 0.47 - t * 3.8) * 0.45;
+            float microFlutter = sin(t * 7.5 + aPhase) * 0.16;
+            float gustEnvelope = 0.55 + 0.45 * sin(instWorld.x * 0.11 + instWorld.z * 0.09 - t * 1.1);
+
+            float bendFactor = vHeightFrac * vHeightFrac;
+            float dispX = (0.24 + (wave1 + wave2) * 0.22 * gustEnvelope + microFlutter) * uGustStrength * bendFactor;
+            float dispZ = (0.14 + (wave1 * 0.7 - wave2) * 0.16 * gustEnvelope) * uGustStrength * bendFactor;
+
+            transformed.x += dispX;
+            transformed.z += dispZ;
+            // Preserve blade arc length when bending sideways
+            transformed.y -= (abs(dispX) + abs(dispZ)) * 0.26 * vHeightFrac;`
+          );
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            varying float vHeightFrac;`
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            // Deep root AO green (#1f4214) -> lush mid-greens (#3b7a24, #529c32) -> sunlit tips (#86c446)
+            vec3 rootTint = vec3(0.24, 0.42, 0.16);
+            vec3 midTint  = vec3(0.78, 0.96, 0.68);
+            vec3 tipTint  = vec3(1.26, 1.38, 0.88);
+            vec3 gradTint = mix(rootTint, midTint, smoothstep(0.0, 0.55, vHeightFrac));
+            gradTint = mix(gradTint, tipTint, smoothstep(0.55, 1.0, vHeightFrac));
+            diffuseColor.rgb *= gradTint;`
+          );
+      };
+
+      const instancedGrass = new THREE.InstancedMesh(bladeGeo, grassMat, bladeCount);
+      instancedGrass.receiveShadow = true;
+
+      const dummy = new THREE.Object3D();
+      const color = new THREE.Color();
+      const palette = [
+        new THREE.Color('#3b7a24'),
+        new THREE.Color('#4a8f2c'),
+        new THREE.Color('#529c32'),
+        new THREE.Color('#2f661c'),
+        new THREE.Color('#68ad39')
+      ];
+
+      for (let i = 0; i < bladeCount; i++) {
+        // Dense radial distribution with slightly higher concentration toward center/palms
+        const r = Math.pow(Math.random(), 0.56) * radius;
+        const theta = Math.random() * Math.PI * 2;
+        const x = Math.cos(theta) * r;
+        const z = Math.sin(theta) * r;
+        const y = getMeadowHeight(x, z);
+
+        // Taller lush grass tufts near coconut palm trunks & natural meadow clumps
+        let nearPalmBoost = 0;
+        for (let p = 0; p < palmAnchors.length; p++) {
+          const d = Math.hypot(x - palmAnchors[p].x, z - palmAnchors[p].z);
+          if (d < 2.2) {
+            nearPalmBoost = Math.max(nearPalmBoost, (1 - d / 2.2) * 0.42);
+          }
+        }
+        const clumpNoise = 0.5 + 0.5 * Math.sin(x * 0.75) * Math.cos(z * 0.75);
+        const bladeHeight = 0.46 + clumpNoise * 0.44 + Math.random() * 0.28 + nearPalmBoost;
+
+        heights[i] = bladeHeight;
+        phases[i] = Math.random() * Math.PI * 2;
+
+        dummy.position.set(x, y - 0.02, z);
+        dummy.rotation.set(
+          (Math.random() - 0.5) * 0.16,
+          Math.random() * Math.PI * 2,
+          (Math.random() - 0.5) * 0.16
+        );
+        const widthScale = 0.8 + Math.random() * 0.65;
+        dummy.scale.set(widthScale, 1.0, widthScale);
+        dummy.updateMatrix();
+        instancedGrass.setMatrixAt(i, dummy.matrix);
+
+        // Per-instance botanical color variation
+        const baseCol = palette[Math.floor(Math.random() * palette.length)];
+        color.copy(baseCol).offsetHSL(
+          (Math.random() - 0.5) * 0.03,
+          (Math.random() - 0.5) * 0.08,
+          (clumpNoise - 0.5) * 0.08
+        );
+        instancedGrass.setColorAt(i, color);
+      }
+
+      bladeGeo.setAttribute('aBladeHeight', new THREE.InstancedBufferAttribute(heights, 1));
+      bladeGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
+
+      instancedGrass.instanceMatrix.needsUpdate = true;
+      if (instancedGrass.instanceColor) instancedGrass.instanceColor.needsUpdate = true;
+
+      instancedGrass.userData = { windUniforms };
+      return instancedGrass;
+    }
+
+    // =========================================================================
+    // 4. HIERARCHICAL WIND ANIMATION UPDATE (updateVegetationWind)
+    // =========================================================================
+    function updateVegetationWind(elapsedTime, windSpeed, gustStrength, palms, grassMesh) {
+      // 1. Update GPU Grass Meadow Shader Uniforms
+      if (grassMesh && grassMesh.userData && grassMesh.userData.windUniforms) {
+        const u = grassMesh.userData.windUniforms;
+        u.uTime.value = elapsedTime;
+        u.uWindSpeed.value = windSpeed;
+        u.uGustStrength.value = gustStrength;
+      }
+
+      // 2. Hierarchical Coconut Palm Trunk Sway & Individual Frond Flutter
+      const t = elapsedTime * windSpeed;
+      for (let p = 0; p < palms.length; p++) {
+        const palm = palms[p];
+        const data = palm.userData;
+        const phase = data.phase;
+
+        // Slow heavy trunk sway proportional to tree height
+        const heightFactor = data.height / 7.0;
+        const primarySway = Math.sin(t * 1.15 + phase) * 0.028 * gustStrength * heightFactor;
+        const secondarySway = Math.cos(t * 1.85 + phase * 1.4) * 0.014 * gustStrength * heightFactor;
+
+        palm.rotation.z = primarySway + 0.012 * gustStrength;
+        palm.rotation.x = secondarySway;
+
+        // Crown apex additional flex
+        data.crownPivot.quaternion.copy(data.baseCrownQuat);
+        data.crownPivot.rotateZ(primarySway * 1.35);
+        data.crownPivot.rotateX(secondarySway * 1.35);
+
+        // Individual frond pitch, roll & flutter (outer mature fronds wave more broadly)
+        for (let f = 0; f < data.fronds.length; f++) {
+          const fr = data.fronds[f];
+          const tierAmp = fr.tierIndex === 0 ? 0.55 : (fr.tierIndex === 1 ? 1.0 : 1.25);
+          const wave = Math.sin(t * 2.6 + fr.phase) * 0.055 * gustStrength * tierAmp;
+          const flutter = Math.cos(t * 5.8 + fr.phase * 1.9) * 0.022 * gustStrength * tierAmp;
+
+          fr.mesh.rotation.x = fr.basePitch + wave + flutter;
+          fr.mesh.rotation.z = fr.baseRoll + Math.sin(t * 3.1 + fr.phase) * 0.045 * gustStrength * tierAmp;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. THREE.JS SCENE, LIGHTING PRESETS & SKY DOME (PURE NATURE ONLY)
+    // =========================================================================
+    const appEl = document.getElementById('app');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 260);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    appEl.appendChild(renderer.domElement);
+
+    // Gradient Sky Dome
+    const skyGeo = new THREE.SphereGeometry(140, 24, 16);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uTopColor: { value: new THREE.Color('#1d4ed8') },
+        uHorizonColor: { value: new THREE.Color('#fde68a') },
+        uBottomColor: { value: new THREE.Color('#1a3317') }
+      },
+      vertexShader: `
+        varying vec3 vWorldPosition;
+        void main() {
+          vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+          vWorldPosition = worldPosition.xyz;
+          gl_Position = projectionMatrix * viewMatrix * worldPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTopColor;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uBottomColor;
+        varying vec3 vWorldPosition;
+        void main() {
+          float h = normalize(vWorldPosition).y;
+          vec3 col = mix(uHorizonColor, uTopColor, pow(max(h, 0.0), 0.55));
+          col = mix(col, uBottomColor, smoothstep(0.0, -0.18, h));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    scene.add(skyDome);
+
+    scene.fog = new THREE.FogExp2('#e9d8a6', 0.013);
+
+    // Lights
+    const hemiLight = new THREE.HemisphereLight('#fef3c7', '#1e3a1a', 0.85);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight('#ffbe55', 1.85);
+    sunLight.position.set(16, 13, 14);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 65;
+    const shadowExtent = 18;
+    sunLight.shadow.camera.left = -shadowExtent;
+    sunLight.shadow.camera.right = shadowExtent;
+    sunLight.shadow.camera.top = shadowExtent;
+    sunLight.shadow.camera.bottom = -shadowExtent;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight('#7dd3fc', 0.45);
+    rimLight.position.set(-14, 10, -12);
+    scene.add(rimLight);
+
+    // Undulating Tropical Meadow Ground
+    const groundGeo = new THREE.PlaneGeometry(76, 76, 96, 96);
+    groundGeo.rotateX(-Math.PI / 2);
+    const gPos = groundGeo.attributes.position;
+    for (let i = 0; i < gPos.count; i++) {
+      const gx = gPos.getX(i);
+      const gz = gPos.getZ(i);
+      gPos.setY(i, getMeadowHeight(gx, gz));
+    }
+    groundGeo.computeVertexNormals();
+
+    const groundMesh = new THREE.Mesh(
+      groundGeo,
+      new THREE.MeshStandardMaterial({
+        map: createMeadowGroundTexture(),
+        roughness: 0.92,
+        metalness: 0.0
+      })
+    );
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+
+    // Sunlit Floating Pollen Motes (atmospheric wind visualization)
+    const moteCount = 90;
+    const moteGeo = new THREE.BufferGeometry();
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * 26;
+      motePos[i * 3 + 1] = 0.4 + Math.random() * 7.5;
+      motePos[i * 3 + 2] = (Math.random() - 0.5) * 26;
+    }
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const moteMat = new THREE.PointsMaterial({
+      color: '#fef08a',
+      size: 0.065,
+      transparent: true,
+      opacity: 0.65
+    });
+    const pollenMotes = new THREE.Points(moteGeo, moteMat);
+    scene.add(pollenMotes);
+
+    // =========================================================================
+    // 6. GROVE & MEADOW STATE MANAGEMENT
+    // =========================================================================
+    const PALM_LAYOUTS = [
+      { x: -1.4, z: -0.8, height: 7.4, leanX:  1.05, leanZ:  0.42, frondCount: 28, seed: 1.1 },
+      { x:  3.2, z: -2.1, height: 6.3, leanX: -0.92, leanZ:  0.55, frondCount: 26, seed: 2.4 },
+      { x: -4.6, z:  2.4, height: 8.1, leanX: -0.85, leanZ: -0.64, frondCount: 28, seed: 3.7 },
+      { x:  1.9, z:  3.5, height: 5.5, leanX:  0.78, leanZ:  0.82, frondCount: 24, seed: 4.9 },
+      { x:  5.8, z:  1.4, height: 7.0, leanX:  1.15, leanZ: -0.45, frondCount: 26, seed: 6.2 },
+      { x: -6.4, z: -3.2, height: 6.6, leanX: -1.10, leanZ: -0.35, frondCount: 26, seed: 7.5 },
+      { x: -0.5, z: -5.6, height: 7.7, leanX:  0.45, leanZ: -1.05, frondCount: 28, seed: 8.8 },
+      { x:  6.2, z: -5.4, height: 5.9, leanX:  0.95, leanZ: -0.75, frondCount: 24, seed: 10.1 },
+      { x: -3.4, z:  6.3, height: 6.8, leanX: -0.65, leanZ:  0.98, frondCount: 26, seed: 11.4 }
+    ];
+
+    const state = {
+      windSpeed: 1.15,
+      gustStrength: 1.00,
+      palmCount: 5,
+      grassDensity: 36000
+    };
+
+    let activePalms = [];
+    let activeGrass = null;
+
+    function rebuildGroveAndMeadow() {
+      // Remove existing palms
+      for (const p of activePalms) scene.remove(p);
+      activePalms = [];
+
+      const anchors = [];
+      for (let i = 0; i < state.palmCount; i++) {
+        const cfg = PALM_LAYOUTS[i % PALM_LAYOUTS.length];
+        const palm = buildRealisticCoconutPalm(cfg);
+        const groundY = getMeadowHeight(cfg.x, cfg.z);
+        palm.position.set(cfg.x, groundY - 0.04, cfg.z);
+        scene.add(palm);
+        activePalms.push(palm);
+        anchors.push({ x: cfg.x, z: cfg.z });
+      }
+
+      // Rebuild dense instanced grass
+      if (activeGrass) {
+        scene.remove(activeGrass);
+        activeGrass.geometry.dispose();
+        activeGrass.material.dispose();
+      }
+      activeGrass = buildDenseGrassField(state.grassDensity, 21.5, anchors);
+      scene.add(activeGrass);
+
+      document.getElementById('stat-palms').textContent = `${state.palmCount} Pohon Kelapa (24–28 Pelepah Rimbun)`;
+      document.getElementById('stat-grass').textContent = `${state.grassDensity.toLocaleString('id-ID')} Helai Rumput`;
+    }
+
+    // Time-of-Day Lighting Presets
+    const TIME_PRESETS = {
+      noon: {
+        top: '#0284c7',
+        horizon: '#bae6fd',
+        bottom: '#1b3818',
+        fog: '#bae6fd',
+        sunColor: '#fffbeb',
+        sunIntensity: 2.1,
+        sunPos: [10, 26, 12],
+        hemiSky: '#e0f2fe',
+        hemiGround: '#274c1e',
+        hemiInt: 0.95
+      },
+      golden: {
+        top: '#1d4ed8',
+        horizon: '#fde68a',
+        bottom: '#1a3317',
+        fog: '#e9d8a6',
+        sunColor: '#ffbe55',
+        sunIntensity: 1.85,
+        sunPos: [16, 13, 14],
+        hemiSky: '#fef3c7',
+        hemiGround: '#1e3a1a',
+        hemiInt: 0.85
+      },
+      sunset: {
+        top: '#1e1b4b',
+        horizon: '#fb7185',
+        bottom: '#132412',
+        fog: '#fda4af',
+        sunColor: '#fb923c',
+        sunIntensity: 1.65,
+        sunPos: [22, 6.5, 10],
+        hemiSky: '#fecdd3',
+        hemiGround: '#172b14',
+        hemiInt: 0.72
+      }
+    };
+
+    function applyTimeOfDay(key) {
+      const p = TIME_PRESETS[key];
+      if (!p) return;
+      skyMat.uniforms.uTopColor.value.set(p.top);
+      skyMat.uniforms.uHorizonColor.value.set(p.horizon);
+      skyMat.uniforms.uBottomColor.value.set(p.bottom);
+      scene.fog.color.set(p.fog);
+      sunLight.color.set(p.sunColor);
+      sunLight.intensity = p.sunIntensity;
+      sunLight.position.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]);
+      hemiLight.color.set(p.hemiSky);
+      hemiLight.groundColor.set(p.hemiGround);
+      hemiLight.intensity = p.hemiInt;
+
+      document.querySelectorAll('.time-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.time === key);
+      });
+    }
+
+    // =========================================================================
+    // 7. CUSTOM ORBIT / PAN / ZOOM / WASD CAMERA & QUICK PRESETS
+    // =========================================================================
+    const camState = {
+      yaw: 0.48,
+      pitch: 0.24,
+      dist: 13.8,
+      target: new THREE.Vector3(0.4, 3.2, 0.2),
+      goalYaw: 0.48,
+      goalPitch: 0.24,
+      goalDist: 13.8,
+      goalTarget: new THREE.Vector3(0.4, 3.2, 0.2)
+    };
+
+    const CAMERA_PRESETS = {
+      grove: { yaw: 0.48, pitch: 0.24, dist: 13.8, target: [0.4, 3.2, 0.2] },
+      canopy: { yaw: -0.35, pitch: -0.36, dist: 5.8, target: [-0.4, 6.4, -0.4] },
+      grass: { yaw: 0.85, pitch: 0.14, dist: 3.4, target: [1.5, 0.45, 1.8] }
+    };
+
+    function setCameraPreset(name) {
+      const pr = CAMERA_PRESETS[name];
+      if (!pr) return;
+      camState.goalYaw = pr.yaw;
+      camState.goalPitch = pr.pitch;
+      camState.goalDist = pr.dist;
+      camState.goalTarget.set(pr.target[0], pr.target[1], pr.target[2]);
+
+      document.querySelectorAll('.cam-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.cam === name);
+      });
+    }
+
+    let dragMode = null; // 'orbit' | 'pan'
+    let lastPointer = { x: 0, y: 0 };
+    const keys = {};
+
+    renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+    renderer.domElement.addEventListener('mousedown', e => {
+      dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+      lastPointer = { x: e.clientX, y: e.clientY };
+    });
+    window.addEventListener('mouseup', () => { dragMode = null; });
+    window.addEventListener('mousemove', e => {
+      if (!dragMode) return;
+      const dx = e.clientX - lastPointer.x;
+      const dy = e.clientY - lastPointer.y;
+      lastPointer = { x: e.clientX, y: e.clientY };
+
+      if (dragMode === 'orbit') {
+        camState.goalYaw -= dx * 0.0068;
+        camState.goalPitch = THREE.MathUtils.clamp(camState.goalPitch + dy * 0.0055, -0.58, 1.25);
+      } else if (dragMode === 'pan') {
+        const panScale = camState.goalDist * 0.0014;
+        const rightX = Math.cos(camState.yaw);
+        const rightZ = -Math.sin(camState.yaw);
+        camState.goalTarget.x -= rightX * dx * panScale;
+        camState.goalTarget.z -= rightZ * dx * panScale;
+        camState.goalTarget.y = THREE.MathUtils.clamp(camState.goalTarget.y + dy * panScale, 0.2, 10.5);
+      }
+    });
+
+    renderer.domElement.addEventListener('wheel', e => {
+      camState.goalDist = THREE.MathUtils.clamp(camState.goalDist + e.deltaY * 0.005, 1.6, 34.0);
+    }, { passive: true });
+
+    window.addEventListener('keydown', e => {
+      if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') return;
+      keys[e.code] = true;
+      if (e.code === 'Digit1') setCameraPreset('grove');
+      if (e.code === 'Digit2') setCameraPreset('canopy');
+      if (e.code === 'Digit3') setCameraPreset('grass');
+      if (e.code === 'KeyP') exportContestPhoto();
+    });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 8. CLEAN MODULAR JS CODE GENERATOR & SCREENSHOT EXPORT (<256 KB)
+    // =========================================================================
+    function generateModularExportCode() {
+      return [
+        '// ============================================================================',
+        '// LUSH COCONUT PALM & DENSE SWAYING GRASS MODULE (Pure Three.js, Zero URLs)',
+        '// Functions: createCoconutBarkTextures(), buildRealisticCoconutPalm(),',
+        '//            buildDenseGrassField(), updateVegetationWind()',
+        '// ============================================================================',
+        '',
+        createCoconutBarkTextures.toString(),
+        '',
+        'const sharedBarkTextures = createCoconutBarkTextures();',
+        'const sharedBarkMaterial = new THREE.MeshStandardMaterial({',
+        '  map: sharedBarkTextures.map,',
+        '  bumpMap: sharedBarkTextures.bumpMap,',
+        '  bumpScale: 0.045,',
+        '  roughness: 0.88,',
+        '  metalness: 0.02',
+        '});',
+        '',
+        'const sharedFrondMaterial = new THREE.MeshStandardMaterial({',
+        '  vertexColors: true,',
+        '  roughness: 0.56,',
+        '  metalness: 0.04,',
+        '  side: THREE.DoubleSide',
+        '});',
+        '',
+        createCurvedTrunkGeometry.toString(),
+        '',
+        'const frondGeometryCache = {};',
+        getPinnateFrondGeometry.toString(),
+        '',
+        buildRealisticCoconutPalm.toString(),
+        '',
+        createCurvedGrassBladeGeometry.toString(),
+        '',
+        getMeadowHeight.toString(),
+        '',
+        buildDenseGrassField.toString(),
+        '',
+        updateVegetationWind.toString()
+      ].join('\n');
+    }
+
+    const toastBox = document.getElementById('toast-box');
+    function showToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast-item';
+      el.textContent = msg;
+      toastBox.appendChild(el);
+      setTimeout(() => el.remove(), 2250);
+    }
+
+    function copyTextSafe(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast(successMsg);
+    }
+
+    function exportContestPhoto() {
+      const w = 1280;
+      const h = 720;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const ctx = off.getContext('2d');
+      ctx.drawImage(renderer.domElement, 0, 0, w, h);
+
+      let q = 0.86;
+      let dataUrl = off.toDataURL('image/jpeg', q);
+      while (Math.round((dataUrl.length * 3) / 4) > 248 * 1024 && q > 0.25) {
+        q -= 0.08;
+        dataUrl = off.toDataURL('image/jpeg', q);
+      }
+      const kb = Math.round((dataUrl.length * 3) / 4 / 1024);
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `coconut-palm-grass-${state.palmCount}palms.jpg`;
+      a.click();
+      showToast(`Screenshot tersimpan (${kb} KB < 256 KB)!`);
+    }
+
+    function downloadOfflineHTML() {
+      const clone = document.documentElement.cloneNode(true);
+      const oldCanvas = clone.querySelector('canvas');
+      if (oldCanvas) oldCanvas.remove();
+      const drawer = clone.querySelector('#code-drawer');
+      if (drawer) drawer.classList.remove('open');
+
+      clone.querySelectorAll('script').forEach(sc => {
+        if (sc.src && sc.src.includes('three.min.js')) {
+          sc.setAttribute('src', './three.min.js');
+        }
+      });
+
+      const htmlStr = '<!DOCTYPE html>\n' + clone.outerHTML;
+      const blob = new Blob([htmlStr], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'index.html';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('File offline index.html (./three.min.js) berhasil diunduh!');
+    }
+
+    // Bind UI Controls
+    const codeTextarea = document.getElementById('code-textarea');
+    const codeDrawer = document.getElementById('code-drawer');
+    codeTextarea.value = generateModularExportCode();
+
+    document.getElementById('sl-wind').addEventListener('input', e => {
+      state.windSpeed = parseFloat(e.target.value);
+      document.getElementById('val-wind').textContent = state.windSpeed.toFixed(2);
+    });
+    document.getElementById('sl-gust').addEventListener('input', e => {
+      state.gustStrength = parseFloat(e.target.value);
+      document.getElementById('val-gust').textContent = state.gustStrength.toFixed(2);
+    });
+    document.getElementById('sl-palms').addEventListener('input', e => {
+      state.palmCount = parseInt(e.target.value, 10);
+      document.getElementById('val-palms').textContent = state.palmCount;
+      rebuildGroveAndMeadow();
+    });
+    document.getElementById('sl-grass').addEventListener('input', e => {
+      state.grassDensity = parseInt(e.target.value, 10);
+      document.getElementById('val-grass').textContent = (state.grassDensity / 1000).toFixed(1) + 'k';
+      rebuildGroveAndMeadow();
+    });
+
+    document.querySelectorAll('.cam-btn').forEach(btn => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+    });
+    document.querySelectorAll('.time-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyTimeOfDay(btn.dataset.time));
+    });
+
+    document.getElementById('btn-copy-js').addEventListener('click', () => {
+      copyTextSafe(generateModularExportCode(), 'Kode Coconut Palm & Grass JS tersalin (0 URL luar)!');
+    });
+    document.getElementById('btn-toggle-code').addEventListener('click', () => {
+      codeDrawer.classList.toggle('open');
+    });
+    document.getElementById('btn-close-drawer').addEventListener('click', () => {
+      codeDrawer.classList.remove('open');
+    });
+    document.getElementById('btn-copy-drawer').addEventListener('click', () => {
+      copyTextSafe(codeTextarea.value, 'Kode JS tersalin ke clipboard!');
+    });
+    document.getElementById('btn-download-offline').addEventListener('click', downloadOfflineHTML);
+    document.getElementById('btn-photo').addEventListener('click', exportContestPhoto);
+
+    // Build initial lush coconut grove & dense grass meadow
+    rebuildGroveAndMeadow();
+
+    // =========================================================================
+    // 9. MAIN ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+    const fpsTag = document.getElementById('fps-tag');
+    let frameCounter = 0;
+    let fpsAccum = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // FPS readout
+      frameCounter++;
+      fpsAccum += dt;
+      if (fpsAccum >= 0.5) {
+        fpsTag.textContent = Math.round(frameCounter / fpsAccum) + ' FPS';
+        frameCounter = 0;
+        fpsAccum = 0;
+      }
+
+      // WASD / Arrow smooth camera translation
+      let forward = 0;
+      let strafe = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) strafe += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) strafe -= 1;
+
+      if (forward !== 0 || strafe !== 0) {
+        const moveSpeed = 7.5 * dt;
+        const sinY = Math.sin(camState.yaw);
+        const cosY = Math.cos(camState.yaw);
+        camState.goalTarget.x += (-sinY * forward + cosY * strafe) * moveSpeed;
+        camState.goalTarget.z += (-cosY * forward - sinY * strafe) * moveSpeed;
+        camState.goalTarget.x = THREE.MathUtils.clamp(camState.goalTarget.x, -16, 16);
+        camState.goalTarget.z = THREE.MathUtils.clamp(camState.goalTarget.z, -16, 16);
+      }
+
+      // Smooth camera interpolation
+      const damp = Math.min(1, dt * 8.5);
+      camState.yaw += (camState.goalYaw - camState.yaw) * damp;
+      camState.pitch += (camState.goalPitch - camState.pitch) * damp;
+      camState.dist += (camState.goalDist - camState.dist) * damp;
+      camState.target.lerp(camState.goalTarget, damp);
+
+      camera.position.set(
+        camState.target.x + Math.sin(camState.yaw) * Math.cos(camState.pitch) * camState.dist,
+        camState.target.y + Math.sin(camState.pitch) * camState.dist,
+        camState.target.z + Math.cos(camState.yaw) * Math.cos(camState.pitch) * camState.dist
+      );
+      camera.lookAt(camState.target);
+
+      // Update wind on palms & 36,000 grass blades
+      updateVegetationWind(elapsed, state.windSpeed, state.gustStrength, activePalms, activeGrass);
+
+      // Drift sunlit pollen motes with wind
+      const mArr = moteGeo.attributes.position.array;
+      for (let i = 0; i < moteCount; i++) {
+        mArr[i * 3] += state.windSpeed * state.gustStrength * 0.65 * dt;
+        mArr[i * 3 + 1] += Math.sin(elapsed * 1.6 + i) * 0.14 * dt;
+        if (mArr[i * 3] > 13) mArr[i * 3] = -13;
+      }
+      moteGeo.attributes.position.needsUpdate = true;
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  })();
+  </script>
+</body>
+</html>

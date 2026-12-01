@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pulau Tasya — Karakter Hoodie Kuning &amp; Rambut Kuncir Dua</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      overflow: hidden;
+      background: linear-gradient(180deg, #1b2838 0%, #0d131d 100%);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: #f8fafc;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+
+    #hud-top {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px;
+      pointer-events: none; z-index: 10;
+    }
+    .pill {
+      display: flex; gap: 6px; flex-wrap: wrap;
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(251, 211, 107, 0.3);
+      backdrop-filter: blur(8px);
+      padding: 6px 8px; border-radius: 12px; pointer-events: auto;
+    }
+    button {
+      background: #1e293b; color: #f1f5f9; border: 1px solid rgba(255,255,255,0.16);
+      padding: 7px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: #334155; }
+    button.active { background: #eab308; border-color: #fef08a; color: #0f172a; }
+    button.accent { background: #059669; border-color: #34d399; color: #fff; }
+
+    #hud-bottom {
+      position: fixed; bottom: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      pointer-events: none; z-index: 10;
+    }
+    .hint {
+      background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(255,255,255,0.12);
+      padding: 7px 12px; border-radius: 10px; font-size: 11.5px; color: #cbd5e1; pointer-events: auto;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud-top">
+    <div class="pill">
+      <button class="cam-btn active" data-cam="front">1. Wajah &amp; Kuncir</button>
+      <button class="cam-btn" data-cam="threeq">2. Sudut 3/4</button>
+      <button class="cam-btn" data-cam="side">3. Samping</button>
+      <button class="cam-btn" data-cam="back">4. Belakang</button>
+      <button class="cam-btn" data-cam="full">5. Full Body</button>
+    </div>
+    <div class="pill">
+      <button class="anim-btn active" data-anim="idle">Idle</button>
+      <button class="anim-btn" data-anim="walk">Jalan</button>
+      <button class="anim-btn" data-anim="run">Lari</button>
+      <button id="btn-copy" class="accent">Salin JS Model</button>
+      <button id="btn-shot">Foto &lt;256KB [P]</button>
+    </div>
+  </div>
+
+  <div id="hud-bottom">
+    <div class="hint">1 Jari / Mouse Drag: Putar | 2 Jari / Scroll: Zoom | WASD: Jalan | P: Screenshot &lt;256KB</div>
+  </div>
+
+  <!-- 100% OFFLINE: Simpan three.min.js satu folder dengan file HTML ini -->
+  <script src="./three.min.js"></script>
+  <script>
+  (function () {
+    if (typeof THREE === 'undefined') {
+      document.body.innerHTML = '<div style="padding:28px;font-family:sans-serif;line-height:1.5;"><h2>three.min.js belum ditemukan di folder lokal</h2><p>Letakkan <b>three.min.js</b> satu folder dengan file HTML ini (100% offline tanpa link luar).</p></div>';
+      return;
+    }
+
+    // =========================================================================
+    // 1. PROCEDURAL TEXTURES (MATA COKELAT KASTANYE & SERAT RAMBUT HANGAT)
+    // =========================================================================
+    function createChestnutEyeTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 256, 256);
+      const lidShade = ctx.createLinearGradient(0, 0, 0, 120);
+      lidShade.addColorStop(0, '#d6cfc7');
+      lidShade.addColorStop(1, '#ffffff');
+      ctx.fillStyle = lidShade;
+      ctx.fillRect(0, 0, 256, 120);
+
+      const cx = 128, cy = 136, rx = 76, ry = 90;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+
+      const iris = ctx.createLinearGradient(0, cy - ry, 0, cy + ry);
+      iris.addColorStop(0.0, '#29170c');
+      iris.addColorStop(0.35, '#694022');
+      iris.addColorStop(0.76, '#b87d48');
+      iris.addColorStop(1.0, '#f0cc97');
+      ctx.fillStyle = iris;
+      ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+
+      ctx.fillStyle = '#1f1108';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 2, 28, 36, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.96)';
+      ctx.beginPath();
+      ctx.ellipse(cx - 26, cy - 28, 19, 23, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx + 27, cy + 25, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = '#2b180c';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function createChestnutHairTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#9b7456';
+      ctx.fillRect(0, 0, 256, 256);
+
+      for (let x = 0; x < 256; x += 2) {
+        const n = Math.sin(x * 0.46) * 0.5 + Math.random() * 0.5;
+        ctx.fillStyle = n > 0.55 ? 'rgba(196, 155, 118, 0.34)' : 'rgba(92, 63, 42, 0.25)';
+        ctx.fillRect(x, 0, 1.5, 256);
+      }
+
+      const halo = ctx.createLinearGradient(0, 35, 0, 125);
+      halo.addColorStop(0.0, 'rgba(232, 196, 158, 0.0)');
+      halo.addColorStop(0.48, 'rgba(232, 196, 158, 0.38)');
+      halo.addColorStop(1.0, 'rgba(232, 196, 158, 0.0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 35, 256, 90);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // =========================================================================
+    // 2. PITA LENTIKULAR RAMBUT TEBAL BERLAPIS (PONI, KUNCIR DUA & NAPE WISPS)
+    // =========================================================================
+    function createLenticularHairRibbon(points, baseWidth, baseThickness, material, segs = 22, shade = 1.0) {
+      const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+      const radialPts = 7;
+      const positions = [];
+      const uvs = [];
+      const colors = [];
+      const indices = [];
+
+      const pt = new THREE.Vector3();
+      const tangent = new THREE.Vector3();
+      const outward = new THREE.Vector3();
+      const sideVec = new THREE.Vector3();
+      const normVec = new THREE.Vector3();
+      const vPos = new THREE.Vector3();
+      const col = new THREE.Color();
+
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        curve.getPointAt(t, pt);
+        curve.getTangentAt(t, tangent).normalize();
+
+        outward.set(pt.x, 0.14, pt.z);
+        if (outward.lengthSq() < 0.0001) outward.set(0, 0, 1);
+        outward.normalize();
+
+        sideVec.crossVectors(tangent, outward);
+        if (sideVec.lengthSq() < 0.0001) sideVec.set(1, 0, 0);
+        sideVec.normalize();
+        normVec.crossVectors(sideVec, tangent).normalize();
+
+        const widthEnv = Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.52);
+        const taper = Math.pow(1 - t, 0.72);
+        const halfW = baseWidth * 0.5 * (0.36 + 0.84 * widthEnv) * (0.06 + 0.94 * taper);
+        const thick = baseThickness * (0.14 + 0.86 * (1 - t));
+
+        const ao = (0.76 + 0.24 * Math.sin(t * Math.PI * 0.85)) * shade;
+        col.setRGB(ao, ao * 0.98, ao * 0.95);
+
+        for (let j = 0; j < radialPts; j++) {
+          const u = (j / (radialPts - 1)) * 2 - 1;
+          const arch = 1 - u * u;
+          const cup = -u * u * halfW * 0.22;
+
+          vPos.copy(pt)
+            .addScaledVector(sideVec, u * halfW)
+            .addScaledVector(normVec, arch * thick + cup);
+
+          positions.push(vPos.x, vPos.y, vPos.z);
+          uvs.push(j / (radialPts - 1), 1 - t);
+          colors.push(col.r, col.g, col.b);
+        }
+      }
+
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < radialPts - 1; j++) {
+          const a = i * radialPts + j;
+          const b = a + 1;
+          const c = (i + 1) * radialPts + j;
+          const d = c + 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.castShadow = true;
+      return mesh;
+    }
+
+    function createYellowRibbonBow(mat) {
+      const bow = new THREE.Group();
+      // Simpul tengah bulat
+      const centerKnot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 10), mat);
+      centerKnot.scale.set(1.15, 0.95, 0.85);
+      bow.add(centerKnot);
+
+      // Sayap pita kiri & kanan
+      [-1, 1].forEach(side => {
+        const wing = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.085, 8), mat);
+        wing.rotation.z = side * (Math.PI / 2 - 0.18);
+        wing.position.set(side * 0.046, 0.006, 0);
+        wing.scale.set(1, 1, 0.42);
+        bow.add(wing);
+
+        // Ekor pita menggantung kecil
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.048, 0.008), mat);
+        tail.position.set(side * 0.024, -0.028, -0.004);
+        tail.rotation.z = side * -0.25;
+        bow.add(tail);
+      });
+      return bow;
+    }
+
+    // =========================================================================
+    // 3. SISTEM RAMBUT KUNCIR DUA TEBAL 4 LAPIS (TANPA GARIS DAHI)
+    // =========================================================================
+    function buildThickTwintailHair(headGroup) {
+      const hairTex = createChestnutHairTexture();
+      const outerMat = new THREE.MeshStandardMaterial({
+        map: hairTex,
+        vertexColors: true,
+        roughness: 0.48,
+        metalness: 0.04,
+        side: THREE.DoubleSide
+      });
+      const innerMat = new THREE.MeshStandardMaterial({
+        color: '#6e4e36',
+        roughness: 0.65,
+        side: THREE.DoubleSide
+      });
+      const ribbonMat = new THREE.MeshStandardMaterial({
+        color: '#facc15',
+        roughness: 0.42
+      });
+
+      const hairRoot = new THREE.Group();
+      const animatedStrands = [];
+      const twintailPivots = [];
+
+      // LAPIS 1: Inner Skull Cap di bagian belakang & samping kepala (dahi bersih!)
+      const capGeo = new THREE.SphereGeometry(
+        0.438, 28, 22,
+        Math.PI * 0.30, Math.PI * 1.40,
+        0, Math.PI * 0.72
+      );
+      capGeo.scale(0.96, 1.03, 0.98);
+      const cap = new THREE.Mesh(capGeo, innerMat);
+      cap.position.set(0, 0.03, -0.022);
+      hairRoot.add(cap);
+
+      // LAPIS 1B: Crown Center Cover — tutup botak tengah atas (user 2026-11-30).
+      // Cangkang mahkota warna rambut chestnut (di LUAR cap biar tidak z-fight) +
+      // 12 helai mahkota menyebar dari titik tengah atas ke segala arah.
+      // Pangkal helai di ATAS puncak cangkang (0.51 > 0.50) biar cangkang
+      // tidak nyembul di tengah (pelajaran dari Nara). Helai depan berhenti
+      // di dahi atas, muka TIDAK ketutup.
+      const crownCapMat = new THREE.MeshStandardMaterial({
+        color: '#9b7456',
+        roughness: 0.55,
+        metalness: 0.02,
+        side: THREE.DoubleSide
+      });
+      const crownCapGeo = new THREE.SphereGeometry(0.475, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.30);
+      crownCapGeo.scale(0.92, 1.02, 0.94);
+      const crownCap = new THREE.Mesh(crownCapGeo, crownCapMat);
+      crownCap.position.set(0, 0.015, -0.01);
+      crownCap.castShadow = false;
+      crownCap.receiveShadow = false;
+      hairRoot.add(crownCap);
+
+      // 12 helai mahkota menyebar (panjang selang-seling biar natural)
+      const crownCount = 12;
+      for (let k = 0; k < crownCount; k++) {
+        const a = (k / crownCount) * Math.PI * 2;
+        const sinA = Math.sin(a);
+        const cosA = Math.cos(a);
+        const endR = (k % 2 === 0) ? 0.36 : 0.32;
+        const endY = (k % 2 === 0) ? 0.30 : 0.34;
+        hairRoot.add(createLenticularHairRibbon([
+          [0, 0.51, 0],
+          [sinA * 0.16, 0.48, cosA * 0.16],
+          [sinA * 0.28, 0.405, cosA * 0.28],
+          [sinA * endR, endY, cosA * endR]
+        ], 0.21, 0.044, outerMat, 16, 0.85));
+      }
+
+      // Mahkota atas lembut + pusaran kecil di puncak
+      [-1, 1].forEach(side => {
+        hairRoot.add(createLenticularHairRibbon([
+          [side * 0.008, 0.455, 0.04],
+          [side * 0.17, 0.405, 0.01],
+          [side * 0.33, 0.24, -0.03],
+          [side * 0.41, 0.04, -0.05]
+        ], 0.30, 0.055, outerMat, 16, 0.98));
+      });
+
+      // LAPIS 2: Poni Berbulu Lembut (10 helai berjarak alami di atas alis)
+      const bangsSpec = [
+        [-0.22, 0.11, 0.075],
+        [-0.17, 0.135, 0.068],
+        [-0.12, 0.115, 0.065],
+        [-0.07, 0.14, 0.062],
+        [-0.02, 0.125, 0.062],
+        [0.03, 0.135, 0.062],
+        [0.08, 0.115, 0.065],
+        [0.13, 0.135, 0.068],
+        [0.18, 0.11, 0.075],
+        [0.23, 0.08, 0.070]
+      ];
+      bangsSpec.forEach(([bx, dropY, w], idx) => {
+        const bang = createLenticularHairRibbon([
+          [bx * 0.35, 0.445, 0.20],
+          [bx * 0.85, 0.30, 0.388],
+          [bx * 1.02, dropY + 0.055, 0.402],
+          [bx * 1.06, dropY, 0.386]
+        ], w, 0.022, outerMat, 16, 1.04);
+        hairRoot.add(bang);
+        animatedStrands.push({ mesh: bang, phase: idx * 0.65, amp: 0.011 });
+      });
+
+      // LAPIS 3: Cheek Locks & Nape Wisps (bingkai pipi + 2 helai tengkuk kecil)
+      [-1, 1].forEach(side => {
+        const cheek = createLenticularHairRibbon([
+          [side * 0.22, 0.36, 0.20],
+          [side * 0.34, 0.16, 0.29],
+          [side * 0.36, -0.05, 0.23],
+          [side * 0.32, -0.17, 0.17]
+        ], 0.088, 0.022, outerMat, 16, 1.02);
+        hairRoot.add(cheek);
+        animatedStrands.push({ mesh: cheek, phase: side * 1.1, amp: 0.015 });
+
+        // Nape wisp kecil melengkung di belakang telinga/tengkuk
+        const nape = createLenticularHairRibbon([
+          [side * 0.19, 0.02, -0.25],
+          [side * 0.25, -0.14, -0.28],
+          [side * 0.22, -0.27, -0.22]
+        ], 0.055, 0.016, outerMat, 14, 0.85);
+        hairRoot.add(nape);
+        animatedStrands.push({ mesh: nape, phase: side * 1.9, amp: 0.020 });
+      });
+
+      // LAPIS 4: KUNCIR DUA TEBAL MENGEMBANG (FLUFFY FLARED TWINTAILS) + PITA KUNING
+      [-1, 1].forEach(side => {
+        const anchorX = side * 0.37;
+        const anchorY = 0.21;
+        const anchorZ = -0.04;
+
+        // Tarikan rambut menuju ikatan pita
+        hairRoot.add(createLenticularHairRibbon([
+          [side * 0.14, 0.41, -0.02],
+          [side * 0.28, 0.31, -0.03],
+          [anchorX, anchorY, anchorZ]
+        ], 0.16, 0.036, outerMat, 12, 0.96));
+
+        const tailPivot = new THREE.Group();
+        tailPivot.position.set(anchorX, anchorY, anchorZ);
+        // Sedikit mengarah ke samping & sedikit ke belakang
+        tailPivot.rotation.z = side * -0.58;
+        tailPivot.rotation.x = 0.12;
+
+        // Pita kuning cerah di pangkal kuncir
+        const bow = createYellowRibbonBow(ribbonMat);
+        bow.position.set(0, 0, 0.045);
+        bow.rotation.y = side * 0.35;
+        tailPivot.add(bow);
+
+        // Inti bulu kuncir (mengembang seperti puff/bunga tebal)
+        const puffCore = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), innerMat);
+        puffCore.scale.set(1.15, 1.35, 0.95);
+        puffCore.position.set(0, -0.14, -0.01);
+        tailPivot.add(puffCore);
+
+        // 13 helai pita lentikular mengembang radial membentuk kuncir dua tebal!
+        const petals = 13;
+        for (let p = 0; p < petals; p++) {
+          const frac = p / (petals - 1); // 0 .. 1
+          const theta = (frac - 0.5) * Math.PI * 1.45; // Kipas melebar kiri-kanan-bawah
+          const spreadX = Math.sin(theta) * 0.23;
+          const spreadZ = Math.cos(theta) * 0.14 - 0.04;
+          const lengthY = -0.26 - (1 - Math.abs(frac - 0.5) * 1.6) * 0.08;
+          const midOutX = Math.sin(theta) * 0.16;
+
+          const strand = createLenticularHairRibbon([
+            [0, 0, 0],
+            [midOutX * 0.65, -0.11, spreadZ * 0.65],
+            [midOutX, -0.20, spreadZ * 0.9],
+            [spreadX, lengthY, spreadZ]
+          ], 0.115, 0.032, outerMat, 18, p % 2 === 0 ? 1.0 : 0.86);
+          tailPivot.add(strand);
+        }
+
+        hairRoot.add(tailPivot);
+        twintailPivots.push({ pivot: tailPivot, side, baseRotZ: tailPivot.rotation.z });
+      });
+
+      headGroup.add(hairRoot);
+      return { animatedStrands, twintailPivots };
+    }
+
+    // =========================================================================
+    // 4. KEPALA QUAD-SPHERE + HOODIE KUNING BERSAKU BINTANG + ROK & SNEAKERS
+    // =========================================================================
+    function createQuadSphereHead() {
+      const geo = new THREE.BoxGeometry(1, 1, 1, 24, 24, 24);
+      const pos = geo.attributes.position;
+      const v = new THREE.Vector3();
+
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).normalize();
+        let x = v.x * 0.405;
+        let y = v.y * 0.44;
+        let z = v.z * 0.415;
+
+        if (v.y < 0) {
+          const down = Math.abs(v.y);
+          x *= (1 - 0.22 * Math.pow(down, 1.4));
+          z *= (1 - 0.16 * Math.pow(down, 1.55));
+          if (v.z > 0.15 && down > 0.08 && down < 0.72) {
+            const cheek = Math.sin(((down - 0.08) / 0.64) * Math.PI) * Math.pow(v.z, 1.35);
+            x += Math.sign(v.x) * cheek * 0.036;
+            z += cheek * 0.022;
+          }
+        }
+        if (v.z > 0.75 && Math.abs(v.x) < 0.16 && v.y > -0.30 && v.y < 0.0) {
+          const nx = 1 - Math.abs(v.x) / 0.16;
+          const ny = 1 - Math.abs(v.y + 0.15) / 0.15;
+          if (nx > 0 && ny > 0) z += Math.pow(nx * ny, 1.6) * 0.028;
+        }
+        pos.setXYZ(i, x, y, z);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function buildYellowHoodieCharacter() {
+      const root = new THREE.Group();
+      root.name = 'Char_Kuning';
+
+      const skinMat = new THREE.MeshStandardMaterial({ color: '#ffe5d4', roughness: 0.62 });
+      const blushMat = new THREE.MeshBasicMaterial({ color: '#f79a9a', transparent: true, opacity: 0.45 });
+      const hoodieMat = new THREE.MeshStandardMaterial({ color: '#fbd36b', roughness: 0.76 });
+      const hoodieShadeMat = new THREE.MeshStandardMaterial({ color: '#e6b84c', roughness: 0.80 });
+      const cordMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.65 });
+      const starMat = new THREE.MeshStandardMaterial({ color: '#fde047', roughness: 0.4 });
+      const skirtMat = new THREE.MeshStandardMaterial({ color: '#2b3347', roughness: 0.8 });
+      const sockMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.85 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.42 });
+
+      // --- KAKI, KAOS KAKI PUTIH & SNEAKERS PUTIH-KUNING ---
+      const leftLeg = new THREE.Group();
+      const rightLeg = new THREE.Group();
+      leftLeg.position.set(-0.105, 0.80, 0);
+      rightLeg.position.set(0.105, 0.80, 0);
+
+      [-1, 1].forEach(side => {
+        const piv = side === -1 ? leftLeg : rightLeg;
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.066, 0.36, 16), skinMat);
+        thigh.position.y = -0.18; thigh.castShadow = true;
+
+        const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.048, 0.24, 16), skinMat);
+        calf.position.y = -0.46; calf.castShadow = true;
+
+        const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.047, 0.16, 16), sockMat);
+        sock.position.y = -0.66;
+
+        const shoe = new THREE.Group();
+        shoe.position.set(0, -0.76, 0.032);
+        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.034, 0.205), shoeMat);
+        sole.position.y = -0.015;
+        const upper = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 12), shoeMat);
+        upper.scale.set(0.95, 0.72, 1.65); upper.position.set(0, 0.008, 0.018);
+        const yAcc = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.016, 0.06), hoodieMat);
+        yAcc.position.set(0, 0.025, 0.035);
+        shoe.add(sole, upper, yAcc);
+
+        piv.add(thigh, calf, sock, shoe);
+        root.add(piv);
+      });
+
+      // --- TORSO HOODIE KUNING BERSAKU BINTANG & ROK GELAP ---
+      const torsoGroup = new THREE.Group();
+      torsoGroup.position.y = 0.80;
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.13, 14), skinMat);
+      neck.position.y = 0.54;
+      torsoGroup.add(neck);
+
+      const hoodiePts = [
+        new THREE.Vector2(0.00, 0.00),
+        new THREE.Vector2(0.21, 0.00),
+        new THREE.Vector2(0.202, 0.24),
+        new THREE.Vector2(0.208, 0.44),
+        new THREE.Vector2(0.092, 0.50),
+        new THREE.Vector2(0.00, 0.50)
+      ];
+      const hoodieGeo = new THREE.LatheGeometry(hoodiePts, 28);
+      hoodieGeo.scale(1.05, 1, 0.78);
+      const hoodieMesh = new THREE.Mesh(hoodieGeo, hoodieMat);
+      hoodieMesh.castShadow = true;
+      torsoGroup.add(hoodieMesh);
+
+      // Rok pendek gelap di bawah hoodie
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.225, 0.22, 28), skirtMat);
+      skirt.scale.set(1.04, 1, 0.82);
+      skirt.position.y = -0.07;
+      skirt.castShadow = true;
+      torsoGroup.add(skirt);
+
+      // Kerah tudung hoodie lembut + tali abu-abu
+      const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.034, 12, 24), hoodieMat);
+      hoodCollar.scale.set(1.12, 1.0, 0.95);
+      hoodCollar.position.set(0, 0.488, -0.012);
+      hoodCollar.rotation.x = 1.25;
+      torsoGroup.add(hoodCollar);
+
+      [-1, 1].forEach(side => {
+        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.15, 8), cordMat);
+        cord.position.set(side * 0.045, 0.385, 0.165);
+        torsoGroup.add(cord);
+      });
+
+      // Saku dada kecil berhias bintang di dada kiri (+X)
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.085, 0.014), hoodieShadeMat);
+      pocket.position.set(0.088, 0.275, 0.162);
+      pocket.rotation.y = 0.35;
+      torsoGroup.add(pocket);
+
+      const starShape = new THREE.Shape();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? 0.022 : 0.009;
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      starShape.closePath();
+      const starMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(starShape, { depth: 0.006, bevelEnabled: false }), starMat);
+      starMesh.position.set(0.090, 0.278, 0.168);
+      starMesh.rotation.y = 0.35;
+      torsoGroup.add(starMesh);
+
+      // --- LENGAN HOODIE LANDAI ---
+      const leftArm = new THREE.Group();
+      const rightArm = new THREE.Group();
+      leftArm.position.set(-0.21, 0.435, 0);
+      rightArm.position.set(0.21, 0.435, 0);
+
+      [-1, 1].forEach(side => {
+        const piv = side === -1 ? leftArm : rightArm;
+        const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), hoodieMat);
+        const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.054, 0.22, 14), hoodieMat);
+        upper.position.y = -0.11; upper.castShadow = true;
+        const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.048, 0.21, 14), hoodieMat);
+        fore.position.y = -0.315; fore.castShadow = true;
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.045, 0.042, 14), hoodieShadeMat);
+        cuff.position.y = -0.42;
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), skinMat);
+        hand.scale.set(0.80, 1.25, 0.60); hand.position.y = -0.465;
+
+        piv.add(shoulder, upper, fore, cuff, hand);
+        piv.rotation.z = side * -0.09;
+        torsoGroup.add(piv);
+      });
+
+      // --- KEPALA, MATA KASTANYE BESAR, PERONA PIPI & KUNCIR DUA ---
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 0.78, 0.01);
+
+      const headMesh = new THREE.Mesh(createQuadSphereHead(), skinMat);
+      headMesh.castShadow = true;
+      headGroup.add(headMesh);
+
+      const eyeTex = createChestnutEyeTexture();
+      const eyeMat = new THREE.MeshBasicMaterial({ map: eyeTex });
+      const lashMat = new THREE.MeshBasicMaterial({ color: '#2b180c' });
+      const browMat = new THREE.MeshBasicMaterial({ color: '#7d5b42' });
+      const eyes = [];
+
+      [-1, 1].forEach(side => {
+        const eyeHolder = new THREE.Group();
+        eyeHolder.position.set(side * 0.146, 0.005, 0.368);
+        eyeHolder.rotation.y = side * 0.22;
+
+        const irisGeo = new THREE.SphereGeometry(0.072, 16, 16, 0, Math.PI, 0, Math.PI);
+        irisGeo.scale(0.94, 1.08, 0.24);
+        eyeHolder.add(new THREE.Mesh(irisGeo, eyeMat));
+
+        const lash = new THREE.Mesh(new THREE.TorusGeometry(0.070, 0.0055, 6, 16, Math.PI * 0.74), lashMat);
+        lash.rotation.z = Math.PI * 0.13;
+        lash.position.set(0, -0.003, 0.014);
+        eyeHolder.add(lash);
+
+        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.0065, 0.008), browMat);
+        brow.position.set(0, 0.092, 0.016);
+        brow.rotation.z = side * -0.04;
+        eyeHolder.add(brow);
+
+        // Perona pipi lembut
+        const blush = new THREE.Mesh(new THREE.CircleGeometry(0.036, 14), blushMat);
+        blush.scale.set(1.35, 0.65, 1);
+        blush.position.set(side * 0.035, -0.078, 0.002);
+        eyeHolder.add(blush);
+
+        headGroup.add(eyeHolder);
+        eyes.push(eyeHolder);
+      });
+
+      const smile = new THREE.Mesh(
+        new THREE.TorusGeometry(0.032, 0.0038, 6, 14, Math.PI * 0.78),
+        new THREE.MeshBasicMaterial({ color: '#b55d6e' })
+      );
+      smile.rotation.z = Math.PI * 1.11;
+      smile.position.set(0, -0.145, 0.355);
+      headGroup.add(smile);
+
+      const hairData = buildThickTwintailHair(headGroup);
+
+      torsoGroup.add(headGroup);
+      root.add(torsoGroup);
+
+      root.userData = {
+        leftLeg, rightLeg, leftArm, rightArm, torsoGroup, headGroup, eyes,
+        animatedStrands: hairData.animatedStrands,
+        twintailPivots: hairData.twintailPivots,
+        walkPhase: 0, blinkTimer: 2.1
+      };
+      return root;
+    }
+
+    // =========================================================================
+    // 5. PREVIEW SCENE, KONTROL SENTUH/MOUSE & SCREENSHOT < 256 KB
+    // =========================================================================
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 50);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight('#fffbeb', '#1e293b', 1.05));
+    const keyLight = new THREE.DirectionalLight('#fff7ed', 1.35);
+    keyLight.position.set(2.2, 4.2, 3.4);
+    keyLight.castShadow = true;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight('#fde68a', 0.65);
+    rimLight.position.set(-2.5, 2.5, -2.5);
+    scene.add(rimLight);
+
+    const stage = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.85, 0.95, 0.07, 48),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45, metalness: 0.2 })
+    );
+    stage.position.y = -0.035;
+    stage.receiveShadow = true;
+    scene.add(stage);
+
+    const charYellow = buildYellowHoodieCharacter();
+    scene.add(charYellow);
+
+    const CAM_VIEWS = {
+      front:  { yaw: 0.05, pitch: 0.06, dist: 1.48, targetY: 1.44 },
+      threeq: { yaw: 0.46, pitch: 0.12, dist: 1.75, targetY: 1.36 },
+      side:   { yaw: 1.45, pitch: 0.08, dist: 1.85, targetY: 1.34 },
+      back:   { yaw: Math.PI, pitch: 0.10, dist: 1.78, targetY: 1.36 },
+      full:   { yaw: 0.20, pitch: 0.08, dist: 3.10, targetY: 0.92 }
+    };
+    let cam = { ...CAM_VIEWS.front };
+    let animMode = 'idle';
+    let dragging = false, prevX = 0, prevY = 0, pinchDist = 0;
+    const keys = {};
+
+    renderer.domElement.addEventListener('mousedown', (e) => { dragging = true; prevX = e.clientX; prevY = e.clientY; });
+    window.addEventListener('mouseup', () => { dragging = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      cam.yaw -= (e.clientX - prevX) * 0.008;
+      cam.pitch = THREE.MathUtils.clamp(cam.pitch + (e.clientY - prevY) * 0.006, -0.35, 0.85);
+      prevX = e.clientX; prevY = e.clientY;
+    });
+    renderer.domElement.addEventListener('wheel', (e) => {
+      cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.002, 1.05, 4.8);
+    }, { passive: true });
+
+    renderer.domElement.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        dragging = true; prevX = e.touches[0].clientX; prevY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        dragging = false;
+        pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      }
+    }, { passive: true });
+    renderer.domElement.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1 && dragging) {
+        cam.yaw -= (e.touches[0].clientX - prevX) * 0.009;
+        cam.pitch = THREE.MathUtils.clamp(cam.pitch + (e.touches[0].clientY - prevY) * 0.007, -0.35, 0.85);
+        prevX = e.touches[0].clientX; prevY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        cam.dist = THREE.MathUtils.clamp(cam.dist - (d - pinchDist) * 0.006, 1.05, 4.8);
+        pinchDist = d;
+      }
+    }, { passive: true });
+    renderer.domElement.addEventListener('touchend', () => { dragging = false; });
+
+    document.querySelectorAll('.cam-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        cam = { ...CAM_VIEWS[btn.dataset.cam] };
+      };
+    });
+    document.querySelectorAll('.anim-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.anim-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        animMode = btn.dataset.anim;
+      };
+    });
+
+    function saveScreenshotUnder256KB() {
+      const off = document.createElement('canvas');
+      off.width = 1280; off.height = 720;
+      off.getContext('2d').drawImage(renderer.domElement, 0, 0, 1280, 720);
+      let q = 0.86, url = off.toDataURL('image/jpeg', q);
+      while (Math.round((url.length * 3) / 4) > 250 * 1024 && q > 0.3) {
+        q -= 0.08; url = off.toDataURL('image/jpeg', q);
+      }
+      const a = document.createElement('a');
+      a.href = url; a.download = 'pulau-tasya-hoodie-kuning.jpg'; a.click();
+    }
+
+    document.getElementById('btn-shot').onclick = saveScreenshotUnder256KB;
+    document.getElementById('btn-copy').onclick = () => {
+      const code = [
+        createChestnutEyeTexture.toString(),
+        createChestnutHairTexture.toString(),
+        createLenticularHairRibbon.toString(),
+        createYellowRibbonBow.toString(),
+        buildThickTwintailHair.toString(),
+        createQuadSphereHead.toString(),
+        buildYellowHoodieCharacter.toString()
+      ].join('\n\n');
+      navigator.clipboard.writeText(code);
+      alert('Kode buildYellowHoodieCharacter() & kuncir dua 4 lapis tersalin! Tinggal tempel ke Pulau Tasya.');
+    };
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'Digit1') document.querySelector('[data-cam="front"]').click();
+      if (e.code === 'Digit2') document.querySelector('[data-cam="threeq"]').click();
+      if (e.code === 'Digit3') document.querySelector('[data-cam="side"]').click();
+      if (e.code === 'Digit4') document.querySelector('[data-cam="back"]').click();
+      if (e.code === 'Digit5') document.querySelector('[data-cam="full"]').click();
+      if (e.code === 'KeyP') saveScreenshotUnder256KB();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+      const rig = charYellow.userData;
+
+      const isMoving = animMode === 'walk' || animMode === 'run' || keys['KeyW'] || keys['KeyS'] || keys['KeyA'] || keys['KeyD'];
+      const speedMult = (animMode === 'run' || keys['ShiftLeft']) ? 1.7 : 1.0;
+
+      rig.walkPhase += dt * (isMoving ? 7.4 * speedMult : 2.1);
+      const swing = isMoving ? Math.sin(rig.walkPhase) * (animMode === 'run' ? 0.62 : 0.42) : 0;
+      rig.leftLeg.rotation.x = swing;
+      rig.rightLeg.rotation.x = -swing;
+      rig.leftArm.rotation.x = -swing * 0.65;
+      rig.rightArm.rotation.x = swing * 0.65;
+      rig.torsoGroup.position.y = 0.80 + Math.abs(Math.sin(rig.walkPhase)) * (isMoving ? 0.026 : 0.005);
+
+      // Pantulan kuncir dua & helai poni mengikuti langkah / angin
+      rig.twintailPivots.forEach(t => {
+        const bounce = Math.sin(rig.walkPhase * 2.0 + t.side * 0.4) * (isMoving ? 0.14 : 0.035);
+        t.pivot.rotation.z = t.baseRotZ + t.side * bounce;
+        t.pivot.rotation.x = 0.12 + Math.cos(elapsed * 2.4 + t.side) * 0.03;
+      });
+      rig.animatedStrands.forEach(s => {
+        s.mesh.rotation.z = Math.sin(elapsed * (isMoving ? 6.0 : 2.0) + s.phase) * s.amp;
+      });
+
+      rig.blinkTimer -= dt;
+      if (rig.blinkTimer <= 0) {
+        const sy = rig.blinkTimer > -0.11 ? 0.08 : 1.0;
+        rig.eyes.forEach(e => { e.scale.y = sy; });
+        if (rig.blinkTimer <= -0.13) rig.blinkTimer = 2.4 + Math.random() * 2.2;
+      }
+
+      camera.position.set(
+        Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
+        cam.targetY + Math.sin(cam.pitch) * cam.dist,
+        Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist
+      );
+      camera.lookAt(0, cam.targetY, 0);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  })();
+  </script>
+</body>
+</html>
